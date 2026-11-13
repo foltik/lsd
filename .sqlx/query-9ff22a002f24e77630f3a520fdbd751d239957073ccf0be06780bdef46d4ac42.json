@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT * FROM events e WHERE start < ?\n               AND EXISTS (\n                   SELECT 1 FROM clicker_deltas d\n                   WHERE d.time BETWEEN datetime(e.start, '-6 hours') AND datetime(COALESCE(e.end, e.start), '+24 hours')\n               )\n               ORDER BY start DESC, id",
+  "query": "SELECT * FROM events WHERE datetime('now') BETWEEN datetime(start, '-1 hours')\n               AND COALESCE(datetime(end, '+6 hours'), datetime(start, '+12 hours')) ORDER BY start DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -150,7 +150,7 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 0
     },
     "nullable": [
       false,
@@ -184,5 +184,5 @@
       false
     ]
   },
-  "hash": "b9610983939657ea626c21e5a83821dad08188312229fee5b3bf8ce714eac1bd"
+  "hash": "9ff22a002f24e77630f3a520fdbd751d239957073ccf0be06780bdef46d4ac42"
 }

@@ -27,12 +27,11 @@ impl ClickerDelta {
         Ok(sqlx::query_scalar!(
             r#"SELECT CAST(COALESCE(SUM(d.delta), 0) AS INT) AS "count!: i64" FROM clicker_deltas d, events e
                WHERE e.id = ?
-               AND d.time BETWEEN datetime(e.start, '-6 hours') AND datetime(COALESCE(e.end, e.start), '+24 hours')
+               AND d.time BETWEEN datetime(e.start, '-1 hours') AND COALESCE(datetime(e.end, '+6 hours'), datetime(e.start, '+12 hours'))
                AND NOT EXISTS (
                    SELECT 1 FROM events o
                    WHERE (o.start > e.start OR (o.start = e.start AND o.id < e.id))
-                   AND o.start <= datetime(d.time, '+6 hours')
-                   AND datetime(COALESCE(o.end, o.start), '+24 hours') >= d.time
+                   AND d.time BETWEEN datetime(o.start, '-1 hours') AND COALESCE(datetime(o.end, '+6 hours'), datetime(o.start, '+12 hours'))
                )"#,
             event_id
         )
@@ -44,12 +43,11 @@ impl ClickerDelta {
         Ok(sqlx::query_as!(
             ClickerDelta,
             r#"SELECT d.id, d.time, d.delta FROM clicker_deltas d, events e
-               WHERE e.id = ? AND d.time BETWEEN datetime(e.start, '-6 hours') AND datetime(COALESCE(e.end, e.start), '+24 hours')
+               WHERE e.id = ? AND d.time BETWEEN datetime(e.start, '-1 hours') AND COALESCE(datetime(e.end, '+6 hours'), datetime(e.start, '+12 hours'))
                AND NOT EXISTS (
                    SELECT 1 FROM events o
                    WHERE (o.start > e.start OR (o.start = e.start AND o.id < e.id))
-                   AND o.start <= datetime(d.time, '+6 hours')
-                   AND datetime(COALESCE(o.end, o.start), '+24 hours') >= d.time
+                   AND d.time BETWEEN datetime(o.start, '-1 hours') AND COALESCE(datetime(o.end, '+6 hours'), datetime(o.start, '+12 hours'))
                )
                ORDER BY d.time"#,
             event_id
@@ -64,7 +62,7 @@ impl ClickerDelta {
             r#"SELECT * FROM events e WHERE start < ?
                AND EXISTS (
                    SELECT 1 FROM clicker_deltas d
-                   WHERE d.time BETWEEN datetime(e.start, '-6 hours') AND datetime(COALESCE(e.end, e.start), '+24 hours')
+                   WHERE d.time BETWEEN datetime(e.start, '-1 hours') AND COALESCE(datetime(e.end, '+6 hours'), datetime(e.start, '+12 hours'))
                )
                ORDER BY start DESC, id"#,
             start

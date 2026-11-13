@@ -195,12 +195,12 @@ impl Event {
         .await?)
     }
 
-    /// The current active event, by most recent start time with 6hrs margin.
+    /// The current active event, by most recent start time, from 1hr before start to 6hrs after end (12hrs after start if no end).
     pub async fn current(db: &Db) -> Result<Option<Event>> {
         Ok(sqlx::query_as!(
             Self,
-            r#"SELECT * FROM events WHERE start <= datetime('now', '+6 hours')
-               AND datetime(COALESCE(end, start), '+24 hours') >= datetime('now') ORDER BY start DESC LIMIT 1"#
+            r#"SELECT * FROM events WHERE datetime('now') BETWEEN datetime(start, '-1 hours')
+               AND COALESCE(datetime(end, '+6 hours'), datetime(start, '+12 hours')) ORDER BY start DESC LIMIT 1"#
         )
         .fetch_optional(db)
         .await?)
