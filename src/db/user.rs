@@ -291,7 +291,7 @@ impl User {
         )
         .fetch_optional(db)
         .await?;
-        Ok(row.map(|r| map_row_fuck!(r)))
+        Ok(row.map(|r| map_row!(r)))
     }
 
     /// Fuzzy search for users, optionally by a specific field.

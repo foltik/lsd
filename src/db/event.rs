@@ -102,6 +102,14 @@ impl Event {
         self.kind == Self::EXTERNAL
     }
 
+    pub fn end(&self) -> NaiveDateTime {
+        self.end.unwrap_or_else(|| self.start + chrono::Duration::hours(12))
+    }
+
+    pub fn duration(&self) -> chrono::Duration {
+        self.end() - self.start
+    }
+
     /// List events with RSVP stats for the admin page. When `recent`, only the last 3 months.
     pub async fn list_with_stats(db: &Db, recent: bool) -> Result<Vec<EventWithStats>> {
         let events = sqlx::query_as!(
@@ -195,12 +203,12 @@ impl Event {
         .await?)
     }
 
-    /// The current active event, by most recent start time, from 1hr before start to 6hrs after end (12hrs after start if no end).
+    /// The current active event, by most recent start time then lowest id, from 1hr before start to 6hrs after end (12hrs after start if no end).
     pub async fn current(db: &Db) -> Result<Option<Event>> {
         Ok(sqlx::query_as!(
             Self,
             r#"SELECT * FROM events WHERE datetime('now') BETWEEN datetime(start, '-1 hours')
-               AND COALESCE(datetime(end, '+6 hours'), datetime(start, '+12 hours')) ORDER BY start DESC LIMIT 1"#
+               AND COALESCE(datetime(end, '+6 hours'), datetime(start, '+12 hours')) ORDER BY start DESC, id LIMIT 1"#
         )
         .fetch_optional(db)
         .await?)

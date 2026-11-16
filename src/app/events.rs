@@ -67,6 +67,7 @@ pub fn add_routes(router: AppRouter) -> AppRouter {
 // View and list events.
 mod read {
     use super::*;
+    use crate::db::clicker::ClickerDelta;
     use crate::db::manual_rsvp::ManualRsvp;
     use crate::db::rsvp::Rsvp;
     use crate::db::rsvp_session;
@@ -112,16 +113,28 @@ mod read {
         user: Option<User>,
         events: Vec<EventWithStats>,
         all: bool,
+        events_with_clicks: Vec<i64>,
+    }
+
+    impl ListHtml {
+        fn has_clicks(&self, id: &i64) -> bool {
+            self.events_with_clicks.contains(id)
+        }
+    }
+
+    async fn list(user: Option<User>, db: &Db, all: bool) -> HtmlResult {
+        let events = Event::list_with_stats(db, !all).await?;
+        let events_with_clicks =
+            ClickerDelta::events_with_clicks(db).await?.into_iter().map(|e| e.id).collect();
+        Ok(ListHtml { user, events, all, events_with_clicks }.into_response())
     }
 
     pub async fn list_page(user: Option<User>, State(state): State<SharedAppState>) -> HtmlResult {
-        let events = Event::list_with_stats(&state.db, true).await?;
-        Ok(ListHtml { user, events, all: false }.into_response())
+        list(user, &state.db, false).await
     }
 
     pub async fn list_all_page(user: Option<User>, State(state): State<SharedAppState>) -> HtmlResult {
-        let events = Event::list_with_stats(&state.db, false).await?;
-        Ok(ListHtml { user, events, all: true }.into_response())
+        list(user, &state.db, true).await
     }
 
     /// Serve an event flyer.

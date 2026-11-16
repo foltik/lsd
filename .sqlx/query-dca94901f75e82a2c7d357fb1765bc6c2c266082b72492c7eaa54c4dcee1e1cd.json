@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT * FROM events WHERE datetime('now') BETWEEN datetime(start, '-1 hours')\n               AND COALESCE(datetime(end, '+6 hours'), datetime(start, '+12 hours')) ORDER BY start DESC LIMIT 1",
+  "query": "SELECT * FROM events WHERE datetime('now') BETWEEN datetime(start, '-1 hours')\n               AND COALESCE(datetime(end, '+6 hours'), datetime(start, '+12 hours')) ORDER BY start DESC, id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -184,5 +184,5 @@
       false
     ]
   },
-  "hash": "9ff22a002f24e77630f3a520fdbd751d239957073ccf0be06780bdef46d4ac42"
+  "hash": "dca94901f75e82a2c7d357fb1765bc6c2c266082b72492c7eaa54c4dcee1e1cd"
 }

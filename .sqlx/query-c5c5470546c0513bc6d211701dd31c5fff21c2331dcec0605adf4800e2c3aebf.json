@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT MAX(time) AS \"time: NaiveDateTime\"\n               FROM (\n                 SELECT MAX(time) AS time\n                 FROM clicker_stats\n                   UNION ALL\n                 SELECT MAX(time)\n                 FROM clicker_deltas\n               )",
+  "describe": {
+    "columns": [
+      {
+        "name": "time: NaiveDateTime",
+        "ordinal": 0,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "c5c5470546c0513bc6d211701dd31c5fff21c2331dcec0605adf4800e2c3aebf"
+}

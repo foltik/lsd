@@ -5,72 +5,75 @@
 {% block content %}
   <section id="events/clicker">
     <header>
-      <h1>{{ curr_event.title }}</h1>
-      <p class="date">
-        {{ curr_event.start | format_datetime("%a %b %d, %Y") }}
-        {% if let Some(e) = prev_event %}(vs. {{ e.start | format_datetime("%m/%d") }}){% endif %}
-      </p>
+      <select id="event" class="ext/select" aria-label="Event">
+        {% for e in all_events %}
+          <option value="{{ e.id }}" {% if e.id == curr_event.id %}selected{% endif %}>
+            {{ e.start | format_datetime("%m/%d/%y") }} {{ e.title }}
+          </option>
+        {% endfor %}
+      </select>
+      <p class="date">{{ curr_event.start | format_datetime("%a %b %d, %Y") }}</p>
     </header>
-    <p id="status" hidden><span id="inside"></span> guests (<span id="ins"></span> in, <span id="outs"></span> out) as of <span id="asof"></span></p>
+    <p id="status"></p>
     <div class="legend">
-      <span class="filling">Filling</span><span class="holding">Holding</span><span class="emptying">Emptying</span>
+      <span class="filling">Filling</span><span class="neutral">Neutral</span><span class="emptying">Emptying</span>
     </div>
     <figure id="plot">
       <svg viewBox="0 0 1 1" preserveAspectRatio="none">
-        <g id="hours"></g>
+        <g id="shading"></g>
+        <g id="markers"></g>
         <line id="capacity" x1="0" x2="1" vector-effect="non-scaling-stroke" />
-        <path id="prev" vector-effect="non-scaling-stroke" />
-        <path id="curr" vector-effect="non-scaling-stroke" />
+        <g id="lines"></g>
       </svg>
+      <div id="y-ticks"></div>
+      <div id="x-ticks"></div>
+      <div id="marker-labels"></div>
       <span id="capacity-label"></span>
-      <div id="ping" class="dot" hidden></div>
-      <div id="cursor" class="dot" hidden><div id="tip"></div></div>
-      <div id="ticks"></div>
+      <div id="peak" hidden><div class="dot"></div><span></span></div>
+      <div id="now" class="dot" hidden></div>
+      <div id="cursor" hidden>
+        <div id="ruler"></div>
+        <div id="dots"></div>
+        <div id="tip"></div>
+      </div>
     </figure>
-    <script id="data" type="application/json">
-      {
-        "eventStart": {{ start_ms }},
-        "eventEnd": {{ duration_ms }},
-        "elapsed": {{ elapsed_ms }},
-        "capacity": {{ curr_event.capacity }},
-        "prevDate": "{% if let Some(e) = prev_event %}{{ e.start | format_datetime("%m/%d") }}{% endif %}",
-        "curr": [
-          {% for p in curr_counts %}
-            {% if !loop.first %},{% endif %}
-            {
-              "t": {{ p.ms }},
-              "count": {{ p.count }}
-            }
-            {% endfor %}
-        ],
-        "prev": [
-          {% for p in prev_counts %}
-            {% if !loop.first %},{% endif %}
-            {
-              "t": {{ p.ms }},
-              "count": {{ p.count }}
-            }
-          {% endfor %}
-        ]
-      }
-    </script>
+    <script id="data" type="application/json">{{ data | json | safe }}</script>
   </section>
 {% endblock content %}
 
 {% block scripts %}
   <script>
     const $ = id => document.getElementById(id);
-    const HOUR = 60 * 60 * 1000;
+    const MINUTE = 60 * 1000;
+    const HOUR = 60 * MINUTE;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+    const fade = i => 0.7 * (0.75 ** i);
 
     const render = () => {
-      const { eventStart, eventEnd, elapsed, capacity, prevDate, curr, prev } = JSON.parse($("data").textContent);
+      const data = JSON.parse($("data").textContent);
+      const { updated, capacity } = data;
+      const plot = $("plot");
+      const start = data.curr.start;
+      const elapsed = Date.now() - start;
+
+      // Normalize series to millis since event start
+      const sinceStart = (s, opacity) => {
+        const points = s.points.map(p => ({ t: p.t - s.start, count: p.count }));
+        const end = s.end - s.start;
+        const lineStart = Math.min(0, ...points.map(p => p.t));
+        const lineEnd = Math.min(Date.now() - s.start, Math.max(end, ...points.map(p => p.t)));
+        const date = new Date(s.start).toLocaleDateString([], { month: "2-digit", day: "2-digit" });
+        return { title: s.title, date, end, lineStart, lineEnd, points, opacity };
+      };
+      const curr = sinceStart(data.curr, 1);
+      const similar = data.similar.map((s, i) => sinceStart(s, fade(i)));
+      const countAt = (s, t) => s.points.findLast(p => p.t <= t)?.count ?? 0;
 
       // Axes
-      const start = eventStart;
-      const end = Math.max(...curr.map(p => p.t), ...prev.map(p => p.t));
-      const duration = Math.max(eventEnd, Math.ceil((start + end) / HOUR) * HOUR - start);
-      const max = 1.05 * Math.max(1, capacity, ...curr.map(p => p.count), ...prev.map(p => p.count));
-      const x = t => Math.min(Math.max(t / duration, 0), 1);
+      const from = -HOUR;
+      const to = Math.max(curr.end + HOUR, Math.ceil((start + curr.lineEnd) / HOUR) * HOUR - start);
+      const max = 1.1 * Math.max(1, capacity, ...[curr, ...similar].flatMap(s => s.points.map(p => p.count)));
+      const x = t => clamp((t - from) / (to - from), 0, 1);
       const y = count => 1 - (count / max);
 
       // Formatting
@@ -82,14 +85,20 @@
         return `${h % 12 || 12}${h < 12 ? "a" : "p"}`;
       };
 
-      // Lines
-      const step = (points, end) => {
-        let d = `M0,${y(0)}`;
-        for (const p of points) d += `H${x(p.t)}V${y(p.count)}`;
-        return d + `H${x(end)}`;
+      // Series lines from oldest to newest
+      const path = (s, cls) => {
+        const points = s.points.filter(p => p.t <= to);
+          if (!points.length) return "";
+
+        let d = `M${x(s.lineStart)},${y(0)}`;
+        for (const p of points)
+          d += `H${x(p.t)}V${y(p.count)}`;
+        d += `H${x(s.lineEnd)}`;
+
+        return `<path class="${cls}" style="opacity: ${s.opacity}" d="${d}" vector-effect="non-scaling-stroke" />`;
       };
-      $("curr").setAttribute("d", step(curr, elapsed));
-      $("prev").setAttribute("d", step(prev, duration));
+      $("lines").innerHTML = similar.map(s => path(s, "similar")).reverse().join("") + path(curr, "curr");
+
       // Capacity line
       $("capacity").setAttribute("y1", y(capacity));
       $("capacity").setAttribute("y2", y(capacity));
@@ -97,77 +106,146 @@
       $("capacity-label").innerText = capacity;
 
       // Ticks
-      let ticks = "";
-      for (let t = Math.ceil(start / HOUR) * HOUR - start; t <= duration; t += HOUR) {
-        ticks += `<span style="left: ${x(t) * 100}%">${formatHour(start + t)}</span>`;
+      let yticks = "";
+      const yStep = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find(step => step >= max / 4);
+      for (let count = yStep; count < max; count += yStep) {
+        yticks += `<span style="top: ${y(count) * 100}%">${count}</span>`;
       }
-      $("ticks").innerHTML = ticks;
+      $("y-ticks").innerHTML = yticks;
 
-      const countAt = (points, t) => points.findLast(p => p.t <= t)?.count ?? 0;
+      let xticks = "";
+      for (let t = Math.ceil((start + from) / HOUR) * HOUR - start; t <= to; t += HOUR) {
+        xticks += `<span style="left: ${x(t) * 100}%">${formatHour(start + t)}</span>`;
+      }
+      $("x-ticks").innerHTML = xticks;
+
+      // Start and end markers
+      $("markers").innerHTML = [0, curr.end]
+        .map(t => `<line x1="${x(t)}" x2="${x(t)}" y1="0" y2="1" vector-effect="non-scaling-stroke" />`)
+        .join("");
+      $("marker-labels").innerHTML =
+        `<span class="start" style="left: ${x(0) * 100}%; bottom: 0%">Start</span>` +
+        `<span class="end" style="left: ${x(curr.end) * 100}%; bottom: ${(1 - y(countAt(curr, curr.lineEnd))) * 100}%">End</span>`;
+
+      // Shading
+      const hourOf = t => Math.floor((start + t) / HOUR) * HOUR - start;
+      const clicks = {};
+      for (const p of curr.points) clicks[hourOf(p.t)] = (clicks[hourOf(p.t)] ?? 0) + 1;
+
+      let hours = "";
+      let grid = "";
+      let prevTrend;
+      for (let hour = hourOf(from); hour < curr.lineEnd; hour += HOUR) {
+        const net = countAt(curr, hour + HOUR) - countAt(curr, hour);
+
+        // If clicks were +/- at random, stddev = sqrt(n).
+        // Consider filling/emptying to be a net change of +/- two sigma.
+        const noise = 2 * Math.sqrt(clicks[hour] ?? 0);
+        const trend =
+            net >  noise ? "filling"
+          : net < -noise ? "emptying"
+          : "neutral";
+
+        if (trend === "neutral" && hour + HOUR > elapsed)
+          break;
+
+        hours = `<rect class="${trend}" x="0" y="0" width="${x(hour + HOUR)}" height="1" />` + hours;
+        if (trend === prevTrend)
+          grid += `<line class="${trend}" x1="${x(hour)}" x2="${x(hour)}" y1="0" y2="1" vector-effect="non-scaling-stroke" />`;
+        prevTrend = trend;
+      }
+      const slack =
+        `<rect class="neutral" x="0" y="0" width="${x(0)}" height="1" />` +
+        `<rect class="neutral" x="${x(curr.end)}" y="0" width="${1 - x(curr.end)}" height="1" />`;
+      $("shading").innerHTML = slack + hours + grid;
+
       const positionForCount = (el, t, count) => {
         el.style.left = `${x(t) * 100}%`;
         el.style.top = `${y(count) * 100}%`;
         el.hidden = false;
       };
 
-      // Shading
-      let hours = "";
-      for (let from = Math.floor(start / HOUR) * HOUR - start; from <= elapsed && from <= duration; from += HOUR) {
-        const clicks = curr.filter(p => p.t >= from && p.t < from + HOUR).length;
-        const net = countAt(curr, from + HOUR) - countAt(curr, from);
-
-        // If clicks were +/- at random, stddev = sqrt(n).
-        // Consider filling/emptying to be a net change of +/- two sigma.
-        const noise = 2 * Math.sqrt(clicks);
-        const trend = 
-            net >  noise ? "filling"
-          : net < -noise ? "emptying"
-          : "holding";
-
-        if (trend === "holding" && from + HOUR > elapsed)
-          continue;
-
-        hours = `<rect class="${trend}" x="0" y="0" width="${x(from + HOUR)}" height="1" />` + hours;
-      }
-      $("hours").innerHTML = hours;
-
-      // Live counts
-      const live = elapsed >= 0 && elapsed <= duration;
-      if (live) {
-        const count = countAt(curr, elapsed);
-        const outs = (curr.length - count) / 2;
-        $("inside").innerText = count;
-        $("ins").innerText = curr.length - outs;
-        $("outs").innerText = outs;
-        $("asof").innerText = formatTime(elapsed);
-        $("status").hidden = false;
-        positionForCount($("ping"), elapsed, count);
+      // Peak
+      const peak = curr.points.reduce((best, p) => (p.count > best.count ? p : best), { t: 0, count: 0 });
+      if (peak.count) {
+        positionForCount($("peak"), peak.t, peak.count);
+        const label = $("peak").querySelector("span");
+        label.innerText = `Peak ${peak.count} at ${formatTime(peak.t)}`;
+        const px = x(peak.t) * plot.clientWidth;
+        label.style.left = `${clamp(px - label.offsetWidth / 2, 0, plot.clientWidth - label.offsetWidth) - px}px`;
       }
 
+      // Counts
+      const live = elapsed >= from && elapsed <= to;
+      const n = curr.points.length;
+      const count = countAt(curr, Infinity);
+
+      let status = n ? `${count} guests (${(n + count) / 2} in, ${(n - count) / 2} out, ${peak.count} peak)` : "No clicks for this event";
+      if (live && updated)
+        status += ` <span class="updated">last updated ${formatTime(updated - start)} (${Math.floor((Date.now() - updated) / MINUTE)}m ago)</span>`;
+      $("status").innerHTML = status;
+
+      if (live && elapsed <= curr.end)
+        positionForCount($("now"), elapsed, count);
+
+      // Cursor
+      const series = [curr, ...similar.slice(0, 5)];
       const inspect = e => {
-        const box = $("plot").getBoundingClientRect();
-        const px = e.clientX - box.left;
-        const t = (px / box.width) * duration;
-        const future = t > elapsed;
+        const box = plot.getBoundingClientRect();
+        const pointer = from + (clamp(e.clientX - box.left, 0, box.width) / box.width) * (to - from);
+        const t = curr.points.length ? clamp(pointer, curr.lineStart, curr.lineEnd) : pointer;
+        const px = x(t) * box.width;
+        const py = clamp(e.clientY - box.top, 0, box.height);
 
-        // Cursor
-        positionForCount($("cursor"), t, countAt(future ? prev : curr, t));
-        $("cursor").classList.toggle("future", future);
+        const counts = series.map(s => (!s.points.length || t < s.lineStart || t > s.lineEnd ? null : countAt(s, t)));
+        const distance = count => (count == null ? Infinity : Math.abs(y(count) * box.height - py));
+        const nearest = counts.reduce((best, count, i) => (distance(count) < distance(counts[best]) ? i : best), 0);
+
+        // Ruler and dots
+        $("cursor").hidden = false;
+        $("ruler").style.left = `${x(t) * 100}%`;
+        $("dots").innerHTML = series.map((s, i) => counts[i] == null ? "" :
+          `<div class="dot ${s === curr ? "" : "similar"} ${i === nearest ? "nearest" : ""}"
+             style="left: ${px}px; top: ${y(counts[i]) * 100}%; opacity: ${s.opacity}"></div>`).join("");
 
         // Tooltip
-        $("tip").innerHTML = `<b>${formatTime(t)}</b>
-          <span>Today: ${future ? "??" : countAt(curr, t)}</span>
-          <span class="prev">${prevDate}: ${countAt(prev, t)}</span>`;
-        $("tip").classList.toggle("flip", px + $("tip").offsetWidth > box.width);
+        const tip = $("tip");
+        tip.replaceChildren(Object.assign(document.createElement("b"), { innerText: formatTime(t) }));
+        series.forEach((s, i) => {
+          const diff = counts[0] - counts[i];
+          const shown = counts[0] != null && counts[i] != null;
+          const row = {
+            date: s.date,
+            count: counts[i] ?? "-",
+            diff: shown ? `(${diff.toLocaleString([], { signDisplay: "always" })})` : "",
+            title: s.title,
+          };
+          for (const [cls, text] of Object.entries(row)) {
+            const cell = tip.appendChild(document.createElement("span"));
+            cell.className = i === nearest ? `${cls} nearest` : cls;
+            cell.style.opacity = s.opacity;
+            cell.innerText = text;
+          }
+        });
+
+        // Flip based on position relative to screen edge
+        const left = px + 12 + tip.offsetWidth > box.width ? px - 12 - tip.offsetWidth : px + 12;
+        const top = py - (e.pointerType === "touch" ? 32 : 12) - tip.offsetHeight;
+        tip.style.left = `${clamp(left, 0, box.width - tip.offsetWidth)}px`;
+        tip.style.top = `${clamp(top, 0, box.height - tip.offsetHeight)}px`;
       };
-      $("plot").addEventListener("pointerdown", inspect);
-      $("plot").addEventListener("pointermove", inspect);
-      $("plot").addEventListener("pointerleave", () => ($("cursor").hidden = true));
-      $("plot").addEventListener("contextmenu", e => e.preventDefault());
+      plot.addEventListener("pointerdown", inspect);
+      plot.addEventListener("pointermove", inspect);
+      plot.addEventListener("pointerleave", () => ($("cursor").hidden = true));
+      plot.addEventListener("contextmenu", e => e.preventDefault());
 
       return live;
     };
     let live = render();
+
+    document.addEventListener("change", e => {
+      if (e.target.id === "event") location.href = `/events/${e.target.value}/clicker`;
+    });
 
     // Refresh every minute during event
     const REFRESH = 60 * 1000;

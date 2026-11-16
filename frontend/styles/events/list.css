@@ -24,7 +24,7 @@
 
     .actions {
       @apply flex flex-wrap gap-2 text-xs;
-      a {
+      a, button {
         @apply flex items-center gap-2 p-2 py-1;
       }
     }

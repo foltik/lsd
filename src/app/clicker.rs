@@ -1,4 +1,4 @@
-use chrono::{Datelike, TimeZone, Timelike};
+use chrono::{TimeZone, Timelike};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use tokio::net::UdpSocket;
@@ -161,133 +161,113 @@ async fn handle(
     Ok(reply)
 }
 
-struct Row {
-    time: String,
-    rssi: i64,
-    voltage: i64,
-    time_awake: String,
-    time_doze: String,
-    time_asleep: String,
-    boot: String,
-    firmware: String,
-}
-
-fn hhmm(seconds: i64) -> String {
-    format!("{}:{:02}", seconds / 3600, seconds / 60 % 60)
-}
-
-async fn page(user: Option<User>, State(state): State<SharedAppState>) -> HtmlResult {
-    let tz = state.config.app.tz;
-    let day_ago = (Utc::now() - chrono::Duration::hours(24)).naive_utc();
-
-    let mut base = [0i64; 3];
-    let mut prev = [0i64; 3];
-    let mut rows = Vec::new();
-    for s in ClickerStats::all(&state.db).await? {
-        let now = [s.time_awake, s.time_doze, s.time_asleep];
-        if now.iter().sum::<i64>() < prev.iter().sum::<i64>() {
-            for (b, p) in base.iter_mut().zip(prev) {
-                *b += p;
-            }
-        }
-        prev = now;
-
-        if s.time < day_ago {
-            continue;
-        }
-
-        let [time_awake, time_doze, time_asleep] = core::array::from_fn(|i| base[i] + now[i]);
-        rows.push(Row {
-            time: tz.from_utc_datetime(&s.time).format("%-I:%M:%S %p").to_string(),
-            rssi: s.rssi,
-            voltage: s.voltage,
-            time_awake: hhmm(time_awake),
-            time_doze: hhmm(time_doze),
-            time_asleep: hhmm(time_asleep),
-            boot: tz.from_utc_datetime(&s.boot).format("%-m/%-d %-I:%M:%S %p").to_string(),
-            firmware: s.firmware,
-        });
-    }
-    rows.reverse();
-
-    #[derive(Template, WebTemplate)]
-    #[template(path = "clicker.html")]
-    struct Html {
-        user: Option<User>,
-        rows: Vec<Row>,
-    }
-    Ok(Html { user, rows }.into_response())
+/// The current or most recent event's clicker page.
+async fn page(State(state): State<SharedAppState>) -> HtmlResult {
+    let event = match Event::current(&state.db).await? {
+        Some(event) => event,
+        None => ClickerDelta::events_with_clicks(&state.db)
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(not_found)?,
+    };
+    Ok(Redirect::to(&format!("/events/{}/clicker", event.id)).into_response())
 }
 
 async fn event_page(
     user: Option<User>, State(state): State<SharedAppState>, Path(id): Path<i64>,
 ) -> HtmlResult {
-    struct ClickerCount {
-        ms: i64,
+    // Event (time, count) series in unix millis.
+    #[derive(serde::Serialize)]
+    struct Point {
+        t: i64,
         count: i64,
     }
-    async fn counts_for_event(db: &Db, event: &Event) -> Result<Vec<ClickerCount>> {
-        let mut count = 0;
-        Ok(ClickerDelta::for_event(db, event.id)
-            .await?
-            .into_iter()
-            .map(|d| {
-                count += d.delta;
-                ClickerCount { ms: (d.time - event.start).num_milliseconds(), count }
-            })
-            .collect())
+    #[derive(serde::Serialize)]
+    struct Series {
+        title: String,
+        start: i64,
+        end: i64,
+        points: Vec<Point>,
     }
 
-    let curr_event = Event::lookup_by_id(&state.db, id).await?.ok_or_else(not_found)?;
-    let curr_counts = counts_for_event(&state.db, &curr_event).await?;
-
-    // Find a previous event with clocks at the same weekday and time
-    let prev_event = {
-        let tz = state.config.app.tz;
-        let weekday_and_time_of = |e: &Event| {
-            let start = tz.from_utc_datetime(&e.start);
-            (
-                start.weekday(),
-                start.time(),
-                e.end.map(|end| tz.from_utc_datetime(&end).time()),
-            )
-        };
-
-        ClickerDelta::past_events_with_clicks(&state.db, curr_event.start)
-            .await?
-            .into_iter()
-            .find(|e| weekday_and_time_of(e) == weekday_and_time_of(&curr_event))
-    };
-    let prev_counts = match &prev_event {
-        Some(e) => counts_for_event(&state.db, e).await?,
-        None => vec![],
-    };
-
-    const DEFAULT_DURATION: chrono::Duration = chrono::Duration::hours(12);
-    let start = curr_event.start;
-    let end = curr_event.end.unwrap_or(start + DEFAULT_DURATION);
+    // Event data.
+    #[derive(serde::Serialize)]
+    struct Data {
+        updated: Option<i64>,
+        capacity: i64,
+        curr: Series,
+        similar: Vec<Series>,
+    }
 
     #[derive(Template, WebTemplate)]
     #[template(path = "events/clicker.html")]
     struct Html {
         user: Option<User>,
         curr_event: Event,
-        prev_event: Option<Event>,
-        curr_counts: Vec<ClickerCount>,
-        prev_counts: Vec<ClickerCount>,
-        start_ms: i64,
-        duration_ms: i64,
-        elapsed_ms: i64,
+        all_events: Vec<Event>,
+        data: Data,
     }
-    Ok(Html {
-        user,
-        start_ms: start.and_utc().timestamp_millis(),
-        duration_ms: (end - start).num_milliseconds(),
-        elapsed_ms: (Utc::now().naive_utc() - start).num_milliseconds(),
-        curr_counts,
-        prev_counts,
-        prev_event,
-        curr_event,
+
+    let curr_event = Event::lookup_by_id(&state.db, id).await?.ok_or_else(not_found)?;
+    let all_events = ClickerDelta::events_with_clicks(&state.db).await?;
+
+    // Heuristics for deciding if an event is similar in start time or duration.
+    const SIMILAR_START_MINUTES: i64 = 2 * 60;
+    const SIMILAR_DURATION_MINUTES: i64 = 2 * 60;
+    let mut similar_events: Vec<&Event> = all_events
+        .iter()
+        .filter(|e| e.id != curr_event.id)
+        .filter(|e| delta_minutes(e.start, curr_event.start) <= SIMILAR_START_MINUTES)
+        .filter(|e| (e.duration() - curr_event.duration()).num_minutes().abs() <= SIMILAR_DURATION_MINUTES)
+        .collect();
+    similar_events.sort_by_key(|e| (e.start - curr_event.start).abs());
+
+    // Calculate timeseries
+    async fn series_for_event(db: &Db, event: &Event) -> Result<Series> {
+        let mut count = 0;
+        let points = ClickerDelta::for_event(db, event.id)
+            .await?
+            .into_iter()
+            .map(|d| {
+                count += d.delta;
+                Point { t: unix_millis(d.time), count }
+            })
+            .collect();
+        Ok(Series {
+            title: event.title.clone(),
+            start: unix_millis(event.start),
+            end: unix_millis(event.end()),
+            points,
+        })
     }
-    .into_response())
+
+    let data = Data {
+        updated: ClickerStats::last_heard(&state.db).await?.map(unix_millis),
+        capacity: curr_event.capacity,
+        curr: series_for_event(&state.db, &curr_event).await?,
+        similar: {
+            let mut similar = Vec::new();
+            for e in similar_events {
+                similar.push(series_for_event(&state.db, e).await?);
+            }
+            similar
+        },
+    };
+
+    Ok(Html { user, curr_event, all_events, data }.into_response())
+}
+
+pub fn unix_millis(t: NaiveDateTime) -> i64 {
+    t.and_utc().timestamp_millis()
+}
+
+pub fn delta_minutes(a: NaiveDateTime, b: NaiveDateTime) -> i64 {
+    const DAY: i64 = 24 * 60;
+    let minute_of_day = |t: NaiveDateTime| {
+        let local = config().app.tz.from_utc_datetime(&t);
+        (local.hour() * 60 + local.minute()) as i64
+    };
+    let d = (minute_of_day(a) - minute_of_day(b)).rem_euclid(DAY);
+    d.min(DAY - d)
 }

@@ -56,16 +56,20 @@ impl ClickerDelta {
         .await?)
     }
 
-    pub async fn past_events_with_clicks(db: &Db, start: NaiveDateTime) -> Result<Vec<Event>> {
+    pub async fn events_with_clicks(db: &Db) -> Result<Vec<Event>> {
         Ok(sqlx::query_as!(
             Event,
-            r#"SELECT * FROM events e WHERE start < ?
-               AND EXISTS (
+            r#"SELECT * FROM events e
+               WHERE EXISTS (
                    SELECT 1 FROM clicker_deltas d
                    WHERE d.time BETWEEN datetime(e.start, '-1 hours') AND COALESCE(datetime(e.end, '+6 hours'), datetime(e.start, '+12 hours'))
+                   AND NOT EXISTS (
+                       SELECT 1 FROM events o
+                       WHERE (o.start > e.start OR (o.start = e.start AND o.id < e.id))
+                       AND d.time BETWEEN datetime(o.start, '-1 hours') AND COALESCE(datetime(o.end, '+6 hours'), datetime(o.start, '+12 hours'))
+                   )
                )
-               ORDER BY start DESC, id"#,
-            start
+               ORDER BY start DESC, id"#
         )
         .fetch_all(db)
         .await?)
@@ -107,13 +111,18 @@ impl ClickerStats {
         Ok(())
     }
 
-    pub async fn all(db: &Db) -> Result<Vec<ClickerStats>> {
-        Ok(sqlx::query_as!(
-            ClickerStats,
-            "SELECT time, boot, ticks, voltage, rssi, time_awake, time_doze, time_asleep, firmware
-             FROM clicker_stats ORDER BY time"
+    pub async fn last_heard(db: &Db) -> Result<Option<NaiveDateTime>> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT MAX(time) AS "time: NaiveDateTime"
+               FROM (
+                 SELECT MAX(time) AS time
+                 FROM clicker_stats
+                   UNION ALL
+                 SELECT MAX(time)
+                 FROM clicker_deltas
+               )"#
         )
-        .fetch_all(db)
+        .fetch_one(db)
         .await?)
     }
 }

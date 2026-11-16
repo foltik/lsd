@@ -1,28 +1,33 @@
 #events\/clicker {
   @apply mx-auto w-full max-w-3xl p-6;
 
-  header {
-    @apply mb-3;
-    h1 {
-      @apply text-lg;
-    }
-    .date {
-      @apply text-lsd-gray text-sm;
-    }
-  }
-  #status, .legend {
-    @apply mb-1;
+  .filling  { --trend: var(--color-emerald-400); }
+  .neutral  { --trend: var(--color-neutral-400); }
+  .emptying { --trend: var(--color-rose-400); }
+  .filling, .neutral, .emptying {
+    --shade: color-mix(in oklab, var(--trend) 35%, var(--color-lsd-black));
+    --grid:  color-mix(in oklab, var(--trend) 50%, var(--color-lsd-black));
   }
 
-  .filling  { --trend: var(--color-emerald-400); }
-  .holding  { --trend: var(--color-neutral-400); }
-  .emptying { --trend: var(--color-rose-400); }
-  .filling, .holding, .emptying {
-    --shade: color-mix(in oklab, var(--trend) 35%, var(--color-lsd-black));
+  header {
+    @apply mb-3;
+    select {
+      @apply max-w-full pr-9 text-lg;
+    }
+    .date {
+      @apply text-lsd-gray mt-1 text-sm;
+    }
+  }
+
+  #status {
+    @apply mb-1;
+    .updated {
+      @apply text-lsd-gray;
+    }
   }
 
   .legend {
-    @apply text-lsd-gray flex gap-4 text-xs;
+    @apply text-lsd-gray mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs;
     span {
       @apply inline-flex items-center gap-1.5;
     }
@@ -34,31 +39,68 @@
 
   #plot {
     @apply border-lsd-gray relative mb-7 h-64 touch-none border-b border-l select-none;
+
+    /* Disable safari touch-and-hold menu */
     -webkit-touch-callout: none;
+    /* Fix safari broken compositing */
+    svg, #ruler, .dot, #tip {
+      will-change: transform;
+    }
 
     svg {
       @apply block size-full overflow-visible;
     }
-    rect {
-      fill: var(--shade);
+    #shading {
+      rect {
+        fill: var(--shade);
+      }
+      line {
+        stroke: var(--grid);
+        stroke-width: 1;
+      }
     }
-    path {
-      @apply fill-none;
-      stroke-width: 1.5;
-      stroke-linejoin: round;
-    }
-
-    #curr {
-      @apply stroke-lsd-white;
-    }
-    #prev {
-      @apply stroke-neutral-600;
+    #markers line {
+      @apply stroke-lsd-gray;
       stroke-width: 1;
+      stroke-dasharray: 3 3;
     }
-
     #capacity {
       @apply stroke-lsd-red;
       stroke-dasharray: 6 4;
+    }
+    #lines path {
+      @apply fill-none;
+      stroke-linejoin: round;
+      &.curr {
+        @apply stroke-lsd-white;
+        stroke-width: 1.5;
+      }
+      &.similar {
+        @apply stroke-neutral-400;
+        stroke-width: 1;
+      }
+    }
+
+    #y-ticks span, #x-ticks span, #marker-labels span {
+      @apply text-lsd-gray absolute text-[10px] whitespace-nowrap tabular-nums;
+    }
+    #y-ticks span {
+      @apply right-full mr-1.5 -translate-y-1/2;
+    }
+    #x-ticks {
+      @apply absolute inset-x-0 top-full mt-1;
+      span {
+        @apply -translate-x-1/2;
+      }
+    }
+    #marker-labels span {
+      @apply mb-1;
+      &.start {
+        @apply -translate-x-full pr-1;
+      }
+      &.end {
+        @apply pl-1;
+      }
     }
     #capacity-label {
       @apply text-lsd-red absolute left-1 mt-0.5 text-xs;
@@ -66,31 +108,49 @@
 
     .dot {
       @apply bg-lsd-white absolute size-1.5 -translate-1/2 rounded-full;
+      &.similar {
+        @apply bg-neutral-400;
+      }
+      &:not(.similar) {
+        @apply z-[1];
+      }
+      &.nearest {
+        @apply size-2.5;
+      }
     }
-    #ping::before {
+    #peak {
+      @apply pointer-events-none absolute;
+      .dot {
+        @apply size-1;
+      }
+      span {
+        @apply text-lsd-white absolute bottom-1.5 text-[10px] whitespace-nowrap tabular-nums;
+      }
+    }
+    #now::before {
       @apply bg-lsd-white absolute inset-0 animate-ping rounded-full content-[''];
     }
-    #cursor.future {
-      @apply bg-lsd-gray;
-      #tip {
-        @apply text-lsd-gray;
-      }
-    }
 
+    #cursor {
+      @apply pointer-events-none absolute inset-0;
+    }
+    #ruler {
+      @apply absolute inset-y-0 w-px -translate-x-1/2 bg-neutral-600;
+    }
     #tip {
-      @apply bg-lsd-charcoal absolute bottom-full left-full m-1 flex flex-col rounded px-2 py-1 text-xs whitespace-nowrap;
-      &.flip {
-        @apply right-full left-auto;
+      @apply bg-lsd-charcoal border-lsd-white/10 text-lsd-white absolute z-10 rounded-md border px-3 py-2 shadow-lg;
+      @apply grid grid-cols-[auto_auto_auto_auto] items-baseline gap-x-3 gap-y-1 text-xs whitespace-nowrap tabular-nums;
+      b {
+        @apply col-span-4 font-medium;
       }
-      .prev {
-        @apply text-lsd-gray;
+      .count {
+        @apply text-right;
       }
-    }
-
-    #ticks {
-      @apply text-lsd-gray absolute inset-x-0 top-full mt-1 text-[10px];
-      span {
-        @apply absolute -translate-x-1/2 whitespace-nowrap;
+      .title {
+        @apply max-w-24 truncate sm:max-w-56;
+      }
+      .nearest {
+        @apply font-semibold;
       }
     }
   }
