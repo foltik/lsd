@@ -94,6 +94,14 @@ pub struct EventSelect {
     pub title: String,
 }
 
+pub struct EventSummary {
+    pub id: i64,
+    pub slug: String,
+    pub title: String,
+    pub start: NaiveDateTime,
+    pub capacity: i64,
+}
+
 impl Event {
     pub const INTERNAL: &'static str = "internal";
     pub const EXTERNAL: &'static str = "external";
@@ -188,6 +196,15 @@ impl Event {
         .fetch_all(db)
         .await?;
         Ok(events)
+    }
+
+    /// List all events for reports.
+    pub async fn list_summaries(db: &Db) -> Result<Vec<EventSummary>> {
+        Ok(
+            sqlx::query_as!(EventSummary, "SELECT id, slug, title, start, capacity FROM events")
+                .fetch_all(db)
+                .await?,
+        )
     }
 
     /// List upcoming internal events for an admin event selection dropdown.

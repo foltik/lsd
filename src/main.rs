@@ -3,6 +3,7 @@
 
 mod app;
 mod db;
+mod finance;
 mod jobs;
 mod prelude;
 mod utils;

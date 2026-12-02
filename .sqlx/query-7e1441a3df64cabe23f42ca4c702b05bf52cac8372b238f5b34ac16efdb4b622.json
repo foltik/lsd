@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE stripe_balance_transactions SET payout_id = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "7e1441a3df64cabe23f42ca4c702b05bf52cac8372b238f5b34ac16efdb4b622"
+}

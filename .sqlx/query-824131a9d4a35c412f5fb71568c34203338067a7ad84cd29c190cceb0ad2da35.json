@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT MAX(created_at) AS \"created_at: NaiveDateTime\" FROM stripe_balance_transactions",
+  "describe": {
+    "columns": [
+      {
+        "name": "created_at: NaiveDateTime",
+        "ordinal": 0,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "824131a9d4a35c412f5fb71568c34203338067a7ad84cd29c190cceb0ad2da35"
+}

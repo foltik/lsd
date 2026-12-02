@@ -1,0 +1,40 @@
+{% extends "layout.html" %}
+
+{% block title %}Downloads - L&SD{% endblock title %}
+
+{% block content %}
+  <section id="downloads">
+    <h1>Downloads</h1>
+    <button id="deposits">Deposits (csv)</button>
+  </section>
+
+  <script>
+    const deposits = document.getElementById("deposits");
+    const depositFiles = ["events", "deposits", "deposit_events"];
+
+    deposits.addEventListener("click", async () => {
+      deposits.disabled = true;
+      try {
+        const resp = await fetch("/downloads/deposits");
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || resp.statusText);
+
+        for (const name of depositFiles) {
+          const blob = new Blob([data[name]], { type: "text/csv" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${name}_${data.date}.csv`;
+          a.click();
+          URL.revokeObjectURL(url);
+
+          // Apparently a delay appeases some browsers
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      } catch (err) {
+        alert(`Error: ${err.message}`);
+      }
+      deposits.disabled = false;
+    });
+  </script>
+{% endblock content %}

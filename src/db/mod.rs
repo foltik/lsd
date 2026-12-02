@@ -19,6 +19,7 @@ pub mod post;
 pub mod rsvp;
 pub mod rsvp_session;
 pub mod spot;
+pub mod stripe;
 pub mod token;
 pub mod user;
 

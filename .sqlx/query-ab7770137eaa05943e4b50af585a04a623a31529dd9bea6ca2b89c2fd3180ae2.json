@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COALESCE(\n                   MIN(CASE WHEN status IN ('pending', 'in_transit') OR reconciliation_status = 'in_progress' THEN created_at END),\n                   MAX(created_at)\n               ) AS \"created_at: NaiveDateTime\"\n               FROM stripe_payouts",
+  "describe": {
+    "columns": [
+      {
+        "name": "created_at: NaiveDateTime",
+        "ordinal": 0,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ab7770137eaa05943e4b50af585a04a623a31529dd9bea6ca2b89c2fd3180ae2"
+}

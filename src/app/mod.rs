@@ -14,6 +14,7 @@ mod auth;
 pub mod clicker;
 mod contact;
 mod coupons;
+mod downloads;
 mod emails;
 mod events;
 mod frontend;
@@ -56,6 +57,7 @@ pub async fn build(config: Config) -> Result<(Router<()>, SharedAppState)> {
     let r = events::add_routes(r);
     let r = lists::add_routes(r);
     let r = coupons::add_routes(r);
+    let r = downloads::add_routes(r);
     let r = clicker::add_routes(r);
     let r = emails::add_routes(r);
     let r = webhooks::add_routes(r);
