@@ -1898,6 +1898,11 @@ mod rsvp {
             session.set_coupon(&state.db, None).await?;
         }
 
+        // Expire the old checkout session, a new one is created at the new price
+        if let Some(checkout_session_id) = session.stripe_checkout_session_id.clone() {
+            tracing::info!("Expiring stripe_checkout_session_id={checkout_session_id} after changing selection");
+            state.stripe.expire_session(&checkout_session_id).await?;
+        }
         session.clear_stripe_client_secret(&state.db).await?;
         session.set_status(&state.db, RsvpSession::ATTENDEES).await?;
 
@@ -2291,7 +2296,7 @@ mod rsvp {
         }
         session.set_coupon(&state.db, Some(coupon.id)).await?;
 
-        // Expire the old Stripe checkout session; contribution_page will create another one at the new price.
+        // Expire the old checkout session, a new one is created at the new price
         if let Some(checkout_session_id) = session.stripe_checkout_session_id.clone() {
             tracing::info!("Expiring stripe_checkout_session_id={checkout_session_id} after applying coupon");
             state.stripe.expire_session(&checkout_session_id).await?;
@@ -2318,7 +2323,7 @@ mod rsvp {
         Rsvp::clear_discounts(&state.db, session.id).await?;
         session.set_coupon(&state.db, None).await?;
 
-        // Expire the old Stripe checkout session; contribution_page will create another one at the new price.
+        // Expire the old checkout session, a new one is created at the new price
         if let Some(checkout_session_id) = session.stripe_checkout_session_id.clone() {
             tracing::info!("Expiring stripe_checkout_session_id={checkout_session_id} for coupon");
             state.stripe.expire_session(&checkout_session_id).await?;
