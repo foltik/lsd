@@ -21,7 +21,7 @@
             <th>Password</th>
             <th>Attendees</th>
             <th>Max spots</th>
-            <th>Bypass capacity</th>
+            <th>Spots</th>
             <th>Bypass closure</th>
             <th></th>
           </tr>
@@ -36,7 +36,7 @@
               <td>{{ link.password | unwrap_or_empty }}</td>
               <td class="attendees"><a href="/events/{{ event.id }}/attendees?link={{ link.slug }}">{{ link.uses }}/{{ link.capacity }}</a></td>
               <td>{{ link.spots_per_person | unwrap_or_empty }}</td>
-              <td>{% if link.bypass_capacity %}Yes{% endif %}</td>
+              <td>{% if link.separate_spots %}Separate{% else %}Shared{% endif %}</td>
               <td>{% if link.bypass_closed %}Yes{% endif %}</td>
               <td class="actions">
                 <a title="Edit link" href="/events/{{ event.id }}/links/{{ link.id }}">

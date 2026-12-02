@@ -76,6 +76,7 @@ pub struct EventWithStats {
     pub url: Option<String>,
     pub start: NaiveDateTime,
     pub guest_list_id: Option<i64>,
+    /// Including links with separate spots.
     pub capacity: i64,
     pub rsvp_count: i64,
     pub refund_count: i64,
@@ -123,7 +124,11 @@ impl Event {
         let events = sqlx::query_as!(
             EventWithStats,
             r#"SELECT
-                 e.id, e.token, e.kind, e.title, e.slug, e.url, e.start, e.guest_list_id, e.capacity,
+                 e.id, e.token, e.kind, e.title, e.slug, e.url, e.start, e.guest_list_id,
+                 CAST(
+                   e.capacity + COALESCE(sl.capacity, 0)
+                   AS INT
+                 ) AS "capacity!: i64",
                  CAST(
                    COALESCE(sr.session_rsvp_count, 0) + COALESCE(mr.manual_rsvp_count, 0)
                    AS INT
@@ -161,6 +166,12 @@ impl Event {
                  WHERE rs.status IN ('refund_pending', 'refund_confirmed')
                  GROUP BY rs.event_id
                ) rf ON rf.event_id = e.id
+               LEFT JOIN (
+                 SELECT l.event_id, SUM(l.capacity) AS capacity
+                 FROM event_links l
+                 WHERE l.separate_spots
+                 GROUP BY l.event_id
+               ) sl ON sl.event_id = e.id
                WHERE NOT ?1 OR e.start >= DATETIME(CURRENT_TIMESTAMP, '-3 months')
                ORDER BY e.start DESC"#,
             recent
@@ -411,7 +422,13 @@ impl Event {
         sqlx::query!("DELETE FROM event_spots WHERE event_id = ?", id)
             .execute(db)
             .await?;
-        // Delete event links
+        // Delete event links and their spots
+        sqlx::query!(
+            "DELETE FROM link_spots WHERE link_id IN (SELECT id FROM event_links WHERE event_id = ?)",
+            id
+        )
+        .execute(db)
+        .await?;
         sqlx::query!("DELETE FROM event_links WHERE event_id = ?", id)
             .execute(db)
             .await?;
@@ -557,7 +574,7 @@ impl Event {
 
 impl Event {
     /// Calculate number of spots available of each type for this event.
-    /// `held_rsvps` = all held RSVPs counted toward capacity (may or may not include current session).
+    /// `held_rsvps` = all held RSVPs for the event (may or may not include current session).
     /// `user_id` = the user whose held RSVPs count toward per-person limits, if any.
     /// `manual_count` = all manually added RSVPs counted toward capacity
     /// `link` = the session's entry link, if any
@@ -565,8 +582,13 @@ impl Event {
         &self, spots: &[Spot], held_rsvps: &[HeldRsvp], user_id: Option<i64>, manual_count: i64,
         link: Option<&EventLink>,
     ) -> EventLimits {
+        let spots_link_id = link.filter(|link| link.separate_spots).map(|link| link.id);
+        let held_rsvps: Vec<&HeldRsvp> =
+            held_rsvps.iter().filter(|r| r.spots_link_id == spots_link_id).collect();
+
         let user_rsvps: Vec<&HeldRsvp> = held_rsvps
             .iter()
+            .copied()
             .filter(|r| user_id.is_some() && r.owner_user_id == user_id)
             .collect();
 
@@ -576,7 +598,7 @@ impl Event {
             Some(link) => {
                 let used = held_rsvps.iter().filter(|r| r.link_id == Some(link.id)).count() as i64;
                 let link_limit = (link.capacity - used).max(0);
-                if link.bypass_capacity { link_limit } else { capacity_limit.min(link_limit) }
+                if link.separate_spots { link_limit } else { capacity_limit.min(link_limit) }
             }
             None => capacity_limit,
         };
@@ -589,7 +611,7 @@ impl Event {
 
         // Count rsvps per spot
         let mut spot_num_rsvps: HashMap<i64, i64> = Default::default();
-        for rsvp in held_rsvps {
+        for rsvp in &held_rsvps {
             *spot_num_rsvps.entry(rsvp.spot_id).or_default() += 1;
         }
 

@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT CAST(COALESCE(SUM(capacity), 0) AS INT) AS \"capacity!: i64\"\n               FROM event_links\n               WHERE event_id = ? AND separate_spots",
+  "describe": {
+    "columns": [
+      {
+        "name": "capacity!: i64",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4dc896fb463cd3a6f8b6c2e1f2cd032cbb0066983fa191816d0e903492e71bf0"
+}

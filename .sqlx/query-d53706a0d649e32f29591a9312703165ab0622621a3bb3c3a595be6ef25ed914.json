@@ -21,7 +21,7 @@
       {
         "name": "contribution!: i64",
         "ordinal": 3,
-        "type_info": "Integer"
+        "type_info": "Float"
       },
       {
         "name": "paid_rsvps!: i64",

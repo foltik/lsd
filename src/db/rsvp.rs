@@ -65,6 +65,8 @@ pub struct HeldRsvp {
     pub spot_id: i64,
     pub contribution: i64,
     pub link_id: Option<i64>,
+    /// The session's link, if it has separate spots.
+    pub spots_link_id: Option<i64>,
     /// The user_id who owns the session this attendee is reserved under.
     pub owner_user_id: Option<i64>,
     pub owner_first_name: Option<String>,
@@ -367,6 +369,7 @@ impl Rsvp {
         let mut rows = sqlx::query_as!(
             HeldRsvp,
             r#"SELECT rs.id AS session_id, rs.status, r.spot_id, r.contribution, rs.link_id,
+                      CASE WHEN el.separate_spots THEN el.id END AS "spots_link_id?: i64",
                       rs.user_id AS owner_user_id,
                       owner.first_name AS owner_first_name,
                       owner.last_name AS owner_last_name,
@@ -374,6 +377,7 @@ impl Rsvp {
                       u.email AS "email?"
              FROM rsvps r
              JOIN rsvp_sessions rs ON rs.id = r.session_id
+             LEFT JOIN event_links el ON el.id = rs.link_id
              LEFT JOIN users u ON u.id = r.user_id
              LEFT JOIN users owner ON owner.id = rs.user_id
              WHERE rs.event_id = ?
