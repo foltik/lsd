@@ -1,0 +1,15 @@
+#events\/links\/edit {
+  .spot {
+    @apply mb-2 flex items-center gap-3;
+
+    .offered {
+      @apply w-auto;
+    }
+    label {
+      @apply mb-0 grow;
+    }
+    .qty {
+      @apply w-24;
+    }
+  }
+}

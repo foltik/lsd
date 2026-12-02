@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE event_links\n               SET slug = ?,\n                   description = ?,\n                   password = ?,\n                   capacity = ?,\n                   separate_spots = ?,\n                   bypass_closed = ?,\n                   spots_per_person = ?,\n                   closed = ?,\n                   updated_at = CURRENT_TIMESTAMP\n               WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "e28806dde0b88d829291eb1550f2b2a7978afc41fe1e01c5671100221c5f4158"
+}

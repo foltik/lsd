@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO link_spots (link_id, spot_id, qty_total) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "703c7618a2d6ee992c8d18478f764f3cbdf4d661e07619cd02372145f277f5bf"
+}

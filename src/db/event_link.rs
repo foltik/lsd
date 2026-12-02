@@ -8,7 +8,7 @@ pub struct EventLink {
     pub description: String,
     pub password: Option<String>,
     pub capacity: i64,
-    pub bypass_capacity: bool,
+    pub separate_spots: bool,
     pub bypass_closed: bool,
     pub spots_per_person: Option<i64>,
     pub closed: bool,
@@ -23,14 +23,21 @@ pub struct UpdateEventLink {
     pub description: String,
     pub password: Option<String>,
     pub capacity: i64,
-    #[serde(default)]
-    pub bypass_capacity: bool,
+    pub separate_spots: bool,
     #[serde(default)]
     pub bypass_closed: bool,
     #[serde(default, deserialize_with = "empty_as_none")]
     pub spots_per_person: Option<i64>,
     #[serde(default)]
     pub closed: bool,
+    #[serde(deserialize_with = "from_json")]
+    pub spots: Vec<LinkSpot>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct LinkSpot {
+    pub spot_id: i64,
+    pub qty_total: i64,
 }
 
 fn empty_as_none<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<i64>, D::Error> {
@@ -41,6 +48,11 @@ fn empty_as_none<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<
     }
 }
 
+fn from_json<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<LinkSpot>, D::Error> {
+    let s = <String as serde::Deserialize>::deserialize(d)?;
+    serde_json::from_str(&s).map_err(serde::de::Error::custom)
+}
+
 #[derive(Debug, serde::Serialize)]
 pub struct EventLinkWithUses {
     pub id: i64,
@@ -48,7 +60,7 @@ pub struct EventLinkWithUses {
     pub description: String,
     pub password: Option<String>,
     pub capacity: i64,
-    pub bypass_capacity: bool,
+    pub separate_spots: bool,
     pub bypass_closed: bool,
     pub spots_per_person: Option<i64>,
     pub closed: bool,
@@ -86,7 +98,7 @@ impl EventLink {
                  l.description,
                  l.password,
                  l.capacity,
-                 l.bypass_capacity,
+                 l.separate_spots,
                  l.bypass_closed,
                  l.spots_per_person,
                  l.closed,
@@ -103,23 +115,23 @@ impl EventLink {
         .await?)
     }
 
-    pub async fn create(db: &Db, event_id: i64, link: &UpdateEventLink) -> Result<()> {
-        sqlx::query!(
-            "INSERT INTO event_links (event_id, slug, description, password, capacity, bypass_capacity, bypass_closed, spots_per_person, closed)
+    pub async fn create(db: &Db, event_id: i64, link: &UpdateEventLink) -> Result<i64> {
+        let row = sqlx::query!(
+            "INSERT INTO event_links (event_id, slug, description, password, capacity, separate_spots, bypass_closed, spots_per_person, closed)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             event_id,
             link.slug,
             link.description,
             link.password,
             link.capacity,
-            link.bypass_capacity,
+            link.separate_spots,
             link.bypass_closed,
             link.spots_per_person,
             link.closed,
         )
         .execute(db)
         .await?;
-        Ok(())
+        Ok(row.last_insert_rowid())
     }
 
     pub async fn update(db: &Db, id: i64, link: &UpdateEventLink) -> Result<()> {
@@ -129,7 +141,7 @@ impl EventLink {
                    description = ?,
                    password = ?,
                    capacity = ?,
-                   bypass_capacity = ?,
+                   separate_spots = ?,
                    bypass_closed = ?,
                    spots_per_person = ?,
                    closed = ?,
@@ -139,7 +151,7 @@ impl EventLink {
             link.description,
             link.password,
             link.capacity,
-            link.bypass_capacity,
+            link.separate_spots,
             link.bypass_closed,
             link.spots_per_person,
             link.closed,
@@ -150,8 +162,38 @@ impl EventLink {
         Ok(())
     }
 
-    /// Delete a link *and* its rsvps and rsvp_sessions.
+    pub async fn set_spots(db: &Db, link_id: i64, spots: &[LinkSpot]) -> Result<()> {
+        sqlx::query!("DELETE FROM link_spots WHERE link_id = ?", link_id)
+            .execute(db)
+            .await?;
+        for spot in spots {
+            sqlx::query!(
+                "INSERT INTO link_spots (link_id, spot_id, qty_total) VALUES (?, ?, ?)",
+                link_id,
+                spot.spot_id,
+                spot.qty_total,
+            )
+            .execute(db)
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// Total capacity of an event's links with separate spots.
+    pub async fn separate_capacity_for_event(db: &Db, event_id: i64) -> Result<i64> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT CAST(COALESCE(SUM(capacity), 0) AS INT) AS "capacity!: i64"
+               FROM event_links
+               WHERE event_id = ? AND separate_spots"#,
+            event_id,
+        )
+        .fetch_one(db)
+        .await?)
+    }
+
+    /// Delete a link *and* its spots, rsvps, and rsvp_sessions.
     pub async fn delete(db: &Db, id: i64) -> Result<()> {
+        sqlx::query!("DELETE FROM link_spots WHERE link_id = ?", id).execute(db).await?;
         sqlx::query!(
             "DELETE FROM rsvps WHERE session_id IN (SELECT id FROM rsvp_sessions WHERE link_id = ?)",
             id

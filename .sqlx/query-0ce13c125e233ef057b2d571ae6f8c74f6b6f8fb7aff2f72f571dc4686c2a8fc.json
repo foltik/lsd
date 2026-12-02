@@ -34,7 +34,7 @@
         "type_info": "Integer"
       },
       {
-        "name": "bypass_capacity",
+        "name": "separate_spots",
         "ordinal": 6,
         "type_info": "Bool"
       },

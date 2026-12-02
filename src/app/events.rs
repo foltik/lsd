@@ -68,6 +68,7 @@ pub fn add_routes(router: AppRouter) -> AppRouter {
 mod read {
     use super::*;
     use crate::db::clicker::ClickerDelta;
+    use crate::db::event_link::EventLink;
     use crate::db::manual_rsvp::ManualRsvp;
     use crate::db::rsvp::Rsvp;
     use crate::db::rsvp_session;
@@ -190,16 +191,17 @@ mod read {
 
         let mut spots = Spot::stats_for_event(&state.db, event.id).await?;
         let manual_count = ManualRsvp::count_for_event(&state.db, event.id).await?;
+        let capacity = event.capacity + EventLink::separate_capacity_for_event(&state.db, event.id).await?;
 
-        // Display only: a spot can't offer more than the overall event capacity
+        // Display only: a spot can't offer more than the overall capacity
         for spot in &mut spots {
-            spot.qty_total = spot.qty_total.min(event.capacity);
+            spot.qty_total = spot.qty_total.min(capacity);
         }
 
         let rsvp_count: i64 = spots.iter().map(|s| s.rsvp_count).sum();
         let attendees = rsvp_count + manual_count;
-        let remaining = (event.capacity - attendees).max(0);
-        let capacity_pct = match event.capacity {
+        let remaining = (capacity - attendees).max(0);
+        let capacity_pct = match capacity {
             0 => 0,
             capacity => (attendees * 100 / capacity).min(100),
         };
@@ -219,6 +221,7 @@ mod read {
             event: Event,
             spots: Vec<SpotStats>,
             manual_count: i64,
+            capacity: i64,
             attendees: i64,
             remaining: i64,
             capacity_pct: i64,
@@ -232,6 +235,7 @@ mod read {
             event,
             spots,
             manual_count,
+            capacity,
             attendees,
             remaining,
             capacity_pct,
@@ -276,6 +280,7 @@ mod edit {
     use axum::body::Body;
 
     use super::*;
+    use crate::db::event_link::EventLink;
     use crate::db::list::{List, ListWithCount};
     use crate::db::manual_rsvp::ManualRsvp;
     use crate::db::rsvp::{AdminAttendeesRsvp, Rsvp};
@@ -1026,6 +1031,7 @@ mod edit {
         Query(query): Query<AttendeesQuery>,
     ) -> HtmlResult {
         let event = Event::lookup_by_id(&state.db, id).await?.ok_or_else(not_found)?;
+        let capacity = event.capacity + EventLink::separate_capacity_for_event(&state.db, event.id).await?;
         let mut rsvps = Rsvp::list_for_admin_attendees(&state.db, event.id).await?;
         if let Some(link) = &query.link {
             rsvps.retain(|r| r.link_slug.as_ref() == Some(link));
@@ -1036,6 +1042,7 @@ mod edit {
         struct Html {
             pub user: Option<User>,
             event: Event,
+            capacity: i64,
             rsvp_count: usize,
             refund_count: usize,
             total_contributions: i64,
@@ -1053,6 +1060,7 @@ mod edit {
         Ok(Html {
             user: Some(user),
             event,
+            capacity,
             rsvp_count,
             refund_count,
             total_contributions,
@@ -1391,6 +1399,8 @@ mod links {
         user: Option<User>,
         event: Event,
         link: EventLink,
+        spots: Vec<Spot>,
+        link_qtys: HashMap<i64, i64>,
     }
 
     // Display an event's links.
@@ -1415,6 +1425,7 @@ mod links {
         user: User, State(state): State<SharedAppState>, Path(id): Path<i64>,
     ) -> HtmlResult {
         let event = Event::lookup_by_id(&state.db, id).await?.ok_or_else(not_found)?;
+        let spots = Spot::list_for_event(&state.db, event.id).await?;
         Ok(EditHtml {
             user: Some(user),
             link: EventLink {
@@ -1424,7 +1435,7 @@ mod links {
                 description: "".into(),
                 password: None,
                 capacity: 0,
-                bypass_capacity: false,
+                separate_spots: false,
                 bypass_closed: false,
                 spots_per_person: None,
                 closed: false,
@@ -1432,6 +1443,8 @@ mod links {
                 updated_at: Utc::now().naive_utc(),
             },
             event,
+            spots,
+            link_qtys: HashMap::default(),
         }
         .into_response())
     }
@@ -1444,7 +1457,13 @@ mod links {
         let link = EventLink::lookup_by_id(&state.db, event.id, path.link_id)
             .await?
             .ok_or_else(not_found)?;
-        Ok(EditHtml { user: Some(user), event, link }.into_response())
+        let spots = Spot::list_for_event(&state.db, event.id).await?;
+        let link_qtys = Spot::list_for_link(&state.db, link.id)
+            .await?
+            .into_iter()
+            .map(|spot| (spot.id, spot.qty_total))
+            .collect();
+        Ok(EditHtml { user: Some(user), event, link, spots, link_qtys }.into_response())
     }
 
     // Handle create/edit submission.
@@ -1470,10 +1489,14 @@ mod links {
         // Trim password
         form.password = form.password.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
 
-        match path.link_id {
+        if !form.separate_spots {
+            form.spots = vec![];
+        }
+
+        let link_id = match path.link_id {
             0 => {
                 tracing::info!("create event_id={} link={form:?}", event.id);
-                EventLink::create(&state.db, event.id, &form).await?;
+                EventLink::create(&state.db, event.id, &form).await?
             }
             link_id => {
                 tracing::info!("edit event_id={} link_id={link_id} link={form:?}", event.id);
@@ -1481,8 +1504,10 @@ mod links {
                     .await?
                     .ok_or_else(not_found)?;
                 EventLink::update(&state.db, link_id, &form).await?;
+                link_id
             }
-        }
+        };
+        EventLink::set_spots(&state.db, link_id, &form.spots).await?;
 
         Ok(Redirect::to(&format!("/events/{}/links", event.id)).into_response())
     }
@@ -1737,7 +1762,7 @@ mod rsvp {
         }
 
         // Check event/link capacity.
-        let spots = Spot::list_for_event(&state.db, event.id).await?;
+        let spots = Spot::list_offered(&state.db, event.id, Some(link)).await?;
         let held_rsvps = Rsvp::list_held_for_event(&state.db, event, &[]).await?;
         let manual_count = ManualRsvp::count_for_event(&state.db, event.id).await?;
         // No need to count user limits, they'd be redirected anyways
@@ -1768,7 +1793,7 @@ mod rsvp {
             return goto::error_registration_closed(&state.db, &state.stripe, &Some(session)).await;
         }
 
-        let spots = Spot::list_for_event(&state.db, event.id).await?;
+        let spots = Spot::list_offered(&state.db, event.id, link.as_ref()).await?;
 
         let our_rsvps = Rsvp::list_for_session(&state.db, session.id).await?;
         let mut our_qtys = HashMap::default();
@@ -1834,7 +1859,7 @@ mod rsvp {
             return goto::error_registration_closed(&state.db, &state.stripe, &Some(session)).await;
         }
 
-        let spots = Spot::list_for_event(&state.db, event.id).await?;
+        let spots = Spot::list_offered(&state.db, event.id, link.as_ref()).await?;
 
         // Parse and validate form
         let our_rsvps = parse::selection_form(&spots, &form.rsvps).map_err(|e| {
@@ -1914,7 +1939,7 @@ mod rsvp {
 
         // Preemptively check limits so user isn't rejected after filling out the whole form.
         {
-            let spots = Spot::list_for_event(&state.db, event.id).await?;
+            let spots = Spot::list_offered(&state.db, event.id, link.as_ref()).await?;
             let our_rsvps = Rsvp::list_for_session(&state.db, session.id).await?;
             let held_rsvps = Rsvp::list_held_for_event(&state.db, &event, &[session.id]).await?;
             let manual_count = ManualRsvp::count_for_event(&state.db, event.id).await?;
@@ -1950,8 +1975,8 @@ mod rsvp {
             return goto::by_status(&state.db, &event, our_session).await;
         }
 
-        let spots = Spot::list_for_event(&state.db, event.id).await?;
         let link = our_session.link(&state.db).await?;
+        let spots = Spot::list_offered(&state.db, event.id, link.as_ref()).await?;
 
         if !event.registration_open(link.as_ref()) {
             return goto::error_registration_closed(&state.db, &state.stripe, &Some(our_session)).await;
@@ -2400,7 +2425,7 @@ mod rsvp {
         // Check if user can add more guests
         let link = session.link(&state.db).await?;
         let can_add_guests = if event.registration_open(link.as_ref()) {
-            let spots = Spot::list_for_event(&state.db, event.id).await?;
+            let spots = Spot::list_offered(&state.db, event.id, link.as_ref()).await?;
             let held_rsvps = Rsvp::list_held_for_event(&state.db, &event, &[]).await?;
             let manual_count = ManualRsvp::count_for_event(&state.db, event.id).await?;
             let limits =
@@ -2457,7 +2482,7 @@ mod rsvp {
                     return goto::error_registration_closed(&state.db, &state.stripe, &None).await;
                 }
 
-                let spots = Spot::list_for_event(&state.db, event.id).await?;
+                let spots = Spot::list_offered(&state.db, event.id, link.as_ref()).await?;
                 let held_rsvps = Rsvp::list_held_for_event(&state.db, &event, &[]).await?;
                 let manual_count = ManualRsvp::count_for_event(&state.db, event.id).await?;
                 let limits = event.compute_limits(

@@ -6,7 +6,7 @@
     <header>
       <h1>{% if link.id == 0 %}New Link{% else %}Edit Link{% endif %}</h1>
     </header>
-    <form class="ext/form" method="POST" action="/events/{{ event.id }}/links/{{ link.id }}">
+    <form id="form" class="ext/form" method="POST" action="/events/{{ event.id }}/links/{{ link.id }}">
       <div class="field">
         <label for="slug">Slug</label>
         <input
@@ -51,14 +51,35 @@
         />
       </div>
       <div class="field">
-        <label for="bypass_capacity">Bypass event capacity</label>
-        <input
-          id="bypass_capacity"
-          name="bypass_capacity"
-          type="checkbox"
-          value="true"
-          {% if link.bypass_capacity %}checked{% endif %}
-        />
+        <label for="separate_spots">Spots</label>
+        <select id="separate_spots" name="separate_spots">
+          <option value="false" {% if !link.separate_spots %}selected{% endif %}>Share the event's spots</option>
+          <option value="true" {% if link.separate_spots %}selected{% endif %}>Separate spots for this link</option>
+        </select>
+      </div>
+      <div id="spots" class="field" role="group" aria-labelledby="spots-label">
+        <span id="spots-label" class="ext/label">Spots offered</span>
+        {% for spot in spots %}
+          <div class="spot" data-id="{{ spot.id }}">
+            <input
+              id="spot-{{ spot.id }}"
+              class="offered"
+              type="checkbox"
+              {% if !link.separate_spots || link_qtys.contains_key(spot.id) %}checked{% endif %}
+            />
+            <label for="spot-{{ spot.id }}">{{ spot.name }}</label>
+            <input
+              class="qty"
+              type="number"
+              aria-label="{{ spot.name }} quantity"
+              min="0"
+              step="1"
+              required
+              value="{{ link_qtys.get(spot.id).unwrap_or(&spot.qty_total) }}"
+            />
+          </div>
+        {% endfor %}
+        <input id="spots-json" name="spots" type="hidden" />
       </div>
       <div class="field">
         <label for="bypass_closed">Bypass registration closure</label>
@@ -83,4 +104,45 @@
       <button class="ext/button :green" type="submit">Save</button>
     </form>
   </section>
+  <script>
+    /* ---------- DOM ----------------------------------------------------------- */
+    const $ = (id) => document.getElementById(id);
+    const ui = {
+      form: $("form"),
+      separateSpots: $("separate_spots"),
+      spots: $("spots"),
+      spotsJson: $("spots-json"),
+      spotRows: () => [...ui.spots.querySelectorAll(".spot")],
+      spotOffered: (spot) => spot.querySelector(".offered"),
+      spotQty: (spot) => spot.querySelector(".qty"),
+    };
+    const isSeparate = () => ui.separateSpots.value == "true";
+
+    /* ---------- Spots toggle -------------------------------------------------- */
+    const updateSpots = () => {
+      ui.spots.hidden = !isSeparate();
+      for (const spot of ui.spotRows()) {
+        ui.spotQty(spot).disabled = !isSeparate() || !ui.spotOffered(spot).checked;
+      }
+    };
+    ui.separateSpots.addEventListener("change", updateSpots);
+    ui.spots.addEventListener("change", updateSpots);
+    updateSpots();
+
+    /* ---------- Form ---------------------------------------------------------- */
+    ui.form.addEventListener("submit", (e) => {
+      const spots = [];
+      for (const spot of ui.spotRows()) {
+        if (ui.spotOffered(spot).checked) {
+          spots.push({ spot_id: +spot.dataset.id, qty_total: +ui.spotQty(spot).value });
+        }
+      }
+      if (isSeparate() && spots.length == 0) {
+        e.preventDefault();
+        alert("Select at least one spot!");
+        return;
+      }
+      ui.spotsJson.value = JSON.stringify(spots);
+    });
+  </script>
 {% endblock %}

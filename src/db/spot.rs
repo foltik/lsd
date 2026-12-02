@@ -1,5 +1,6 @@
 use sqlx::QueryBuilder;
 
+use crate::db::event_link::EventLink;
 use crate::db::rsvp::HeldRsvp;
 use crate::prelude::*;
 
@@ -91,6 +92,32 @@ impl Spot {
         .await?)
     }
 
+    /// List the spots offered through a link with separate spots.
+    pub async fn list_for_link(db: &Db, link_id: i64) -> Result<Vec<Spot>> {
+        Ok(sqlx::query_as!(
+            Spot,
+            r#"SELECT s.id, s.name, s.description, ls.qty_total, s.qty_per_person, s.kind, s.sort,
+                      s.required_contribution, s.min_contribution, s.max_contribution, s.suggested_contribution,
+                      s.required_notice_hours, s.created_at, s.updated_at
+               FROM spots s
+               JOIN link_spots ls ON ls.spot_id = s.id
+               WHERE ls.link_id = ?
+               ORDER BY s.sort
+            "#,
+            link_id
+        )
+        .fetch_all(db)
+        .await?)
+    }
+
+    /// List the spots offered to a session started through `link`.
+    pub async fn list_offered(db: &Db, event_id: i64, link: Option<&EventLink>) -> Result<Vec<Spot>> {
+        match link {
+            Some(link) if link.separate_spots => Spot::list_for_link(db, link.id).await,
+            _ => Spot::list_for_event(db, event_id).await,
+        }
+    }
+
     /// Get RSVP counts per spot for an event.
     /// Returns (rsvp_count, cart_count) where:
     /// - rsvp_count: confirmed RSVPs (payment_pending, payment_confirmed, or refunded)
@@ -119,11 +146,14 @@ impl Spot {
     }
 
     /// Get per-spot signup counts and contribution totals for the organizer stats page.
+    /// Quantities include those of links with separate spots.
     pub async fn stats_for_event(db: &Db, event_id: i64) -> Result<Vec<SpotStats>> {
         Ok(sqlx::query_as!(
             SpotStats,
             r#"SELECT
-                 s.id, s.name, s.kind, s.qty_total, s.required_contribution,
+                 s.id, s.name, s.kind,
+                 CAST(s.qty_total + COALESCE(ls.qty_total, 0) AS INT) AS "qty_total!: i64",
+                 s.required_contribution,
                  CAST(COALESCE(c.rsvp_count, 0) AS INT) AS "rsvp_count!: i64",
                  CAST(COALESCE(c.contributions, 0) AS INT) AS "contributions!: i64"
                FROM spots s
@@ -137,6 +167,11 @@ impl Spot {
                    AND rs.status IN ('payment_pending', 'payment_confirmed', 'refund_pending', 'refund_confirmed')
                  GROUP BY r.spot_id
                ) c ON c.spot_id = s.id
+               LEFT JOIN (
+                 SELECT spot_id, SUM(qty_total) AS qty_total
+                 FROM link_spots
+                 GROUP BY spot_id
+               ) ls ON ls.spot_id = s.id
                WHERE es.event_id = ?
                ORDER BY s.sort"#,
             event_id,
@@ -230,6 +265,14 @@ impl Spot {
         QueryBuilder::new("DELETE FROM event_spots WHERE event_id = ")
             .push_bind(event_id)
             .push("AND spot_id IN ")
+            .push_tuples(&spot_ids, |mut b, spot_id| {
+                b.push_bind(spot_id);
+            })
+            .build()
+            .execute(db)
+            .await?;
+
+        QueryBuilder::new("DELETE FROM link_spots WHERE spot_id IN ")
             .push_tuples(&spot_ids, |mut b, spot_id| {
                 b.push_bind(spot_id);
             })
