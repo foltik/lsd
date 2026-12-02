@@ -1,0 +1,11 @@
+#downloads {
+  @apply mx-auto flex max-w-2xl flex-col px-12 py-8;
+
+  h1 {
+    @apply mb-6 text-3xl;
+  }
+
+  button {
+    @apply bg-lsd-charcoal hover:bg-lsd-white hover:text-lsd-black cursor-pointer rounded-lg p-4 text-xl transition-colors duration-200;
+  }
+}

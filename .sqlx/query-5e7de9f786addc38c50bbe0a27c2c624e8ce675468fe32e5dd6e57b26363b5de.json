@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO stripe_balances (fetched_at, available, pending) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "5e7de9f786addc38c50bbe0a27c2c624e8ce675468fe32e5dd6e57b26363b5de"
+}

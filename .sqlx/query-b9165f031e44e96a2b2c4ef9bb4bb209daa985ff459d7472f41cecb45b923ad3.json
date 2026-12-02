@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO stripe_balance_transactions\n             (id, created_at, available_on, category, amount, fee, stripe_payment_intent_id, event_slug, payout_id)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "b9165f031e44e96a2b2c4ef9bb4bb209daa985ff459d7472f41cecb45b923ad3"
+}

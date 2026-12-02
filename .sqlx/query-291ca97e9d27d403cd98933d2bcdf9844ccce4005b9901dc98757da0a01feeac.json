@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO stripe_payouts\n             (id, created_at, amount, status, reconciliation_status, account_last4, estimated_date, settled_date)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n             ON CONFLICT (id) DO UPDATE SET\n                 created_at = excluded.created_at,\n                 status = excluded.status,\n                 reconciliation_status = excluded.reconciliation_status,\n                 settled_date = excluded.settled_date\n             WHERE created_at != excluded.created_at\n                OR status != excluded.status\n                OR reconciliation_status != excluded.reconciliation_status\n                OR settled_date IS NOT excluded.settled_date",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "291ca97e9d27d403cd98933d2bcdf9844ccce4005b9901dc98757da0a01feeac"
+}

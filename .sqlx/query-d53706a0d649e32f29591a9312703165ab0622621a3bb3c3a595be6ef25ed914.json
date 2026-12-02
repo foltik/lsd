@@ -1,0 +1,44 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                   rs.stripe_payment_intent_id AS payment_intent_id,\n                   rs.status,\n                   rs.event_id,\n                   COALESCE(SUM(r.contribution), 0) AS \"contribution!: i64\",\n                   COALESCE(SUM(NOT r.deleted AND r.contribution > 0), 0) AS \"paid_rsvps!: i64\"\n                FROM rsvp_sessions rs\n                LEFT JOIN (\n                    SELECT session_id, contribution, FALSE AS deleted FROM rsvps\n                    UNION ALL\n                    SELECT session_id, contribution, TRUE FROM deleted_rsvps\n                ) r ON r.session_id = rs.id\n                WHERE rs.stripe_payment_intent_id IS NOT NULL OR rs.status = ?\n                GROUP BY rs.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "payment_intent_id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "status",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "event_id",
+        "ordinal": 2,
+        "type_info": "Integer"
+      },
+      {
+        "name": "contribution!: i64",
+        "ordinal": 3,
+        "type_info": "Integer"
+      },
+      {
+        "name": "paid_rsvps!: i64",
+        "ordinal": 4,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d53706a0d649e32f29591a9312703165ab0622621a3bb3c3a595be6ef25ed914"
+}

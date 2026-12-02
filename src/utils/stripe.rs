@@ -2,6 +2,7 @@ use crate::db::rsvp_session::RsvpSession;
 use crate::prelude::*;
 
 const API_VERSION: &str = "2025-07-30.basil";
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub struct Stripe {
     app_url: String,
@@ -15,13 +16,76 @@ pub struct CheckoutSession {
     pub client_secret: String,
 }
 
+/// Stripe balance transaction object
+#[derive(Debug, serde::Deserialize)]
+pub struct BalanceTransaction {
+    pub id: String,
+    #[serde(with = "chrono::serde::ts_seconds")]
+    pub created: chrono::DateTime<Utc>,
+    #[serde(with = "chrono::serde::ts_seconds")]
+    pub available_on: chrono::DateTime<Utc>,
+    pub reporting_category: String,
+    pub amount: i64,
+    pub fee: i64,
+    source: Option<BalanceTransactionSource>,
+}
+
+/// Expanded source fields of a Stripe balance transaction object (charge, refund, dispute, etc.)
+#[derive(Debug, serde::Deserialize)]
+struct BalanceTransactionSource {
+    payment_intent: Option<String>,
+    metadata: Option<HashMap<String, String>>,
+}
+
+impl BalanceTransaction {
+    pub fn payment_intent(&self) -> Option<&str> {
+        self.source.as_ref()?.payment_intent.as_deref()
+    }
+
+    /// Event slug from user provided metadata fields.
+    pub fn event_slug(&self) -> Option<&str> {
+        Some(self.source.as_ref()?.metadata.as_ref()?.get("slug")?.as_str())
+    }
+}
+
+/// Stripe payout object
+#[derive(Debug, serde::Deserialize)]
+pub struct Payout {
+    pub id: String,
+    pub amount: i64,
+    pub status: String,
+    /// Estimated until the payout is paid.
+    #[serde(with = "chrono::serde::ts_seconds")]
+    pub arrival_date: chrono::DateTime<Utc>,
+    #[serde(with = "chrono::serde::ts_seconds")]
+    pub created: chrono::DateTime<Utc>,
+    /// One of completed, in_progress, not_applicable.
+    pub reconciliation_status: String,
+    /// Missing if the bank account was deleted.
+    pub destination: Option<PayoutDestination>,
+}
+
+/// Bank account a payout was sent to.
+#[derive(Debug, serde::Deserialize)]
+pub struct PayoutDestination {
+    pub last4: Option<String>,
+}
+
+/// Stripe account balance.
+#[derive(Debug)]
+pub struct Balance {
+    /// Amount available for payout (cents)
+    pub available: i64,
+    /// Amount not yet available for payout (cents)
+    pub pending: i64,
+}
+
 #[derive(Debug)]
 pub struct LineItem {
-    /// Item name.
     pub name: String,
-    /// Number of this item to purchase.
+    /// Units
     pub quantity: i64,
-    /// Item unit price in dollars.
+    /// Unit price (dollars)
     pub price: i64,
 }
 
@@ -201,5 +265,100 @@ impl Stripe {
             alert!("{msg}");
             any!(msg)
         })
+    }
+
+    /// List balance transactions created since the given time.
+    pub async fn balance_transactions(&self, since: NaiveDateTime) -> Result<Vec<BalanceTransaction>> {
+        let since = since.and_utc().timestamp().to_string();
+        self.list("balance_transactions", &[("created[gte]", &since), ("expand[]", "data.source")])
+            .await
+    }
+
+    /// List payouts created since the given time.
+    pub async fn payouts(&self, since: NaiveDateTime) -> Result<Vec<Payout>> {
+        let since = since.and_utc().timestamp().to_string();
+        self.list("payouts", &[("created[gte]", &since), ("expand[]", "data.destination")])
+            .await
+    }
+
+    /// Fetch the current account balance.
+    pub async fn balance(&self) -> Result<Balance> {
+        #[derive(serde::Deserialize)]
+        struct Response {
+            available: Vec<Funds>,
+            pending: Vec<Funds>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Funds {
+            amount: i64,
+        }
+
+        #[rustfmt::skip]
+        let res = self.http
+            .get("https://api.stripe.com/v1/balance")
+            .header("Stripe-Version", API_VERSION)
+            .header(header::AUTHORIZATION, format!("Bearer {}", self.secret_key))
+            .timeout(REQUEST_TIMEOUT)
+            .send().await?;
+
+        let status = res.status();
+        let body = res.text().await?;
+        if !status.is_success() {
+            bail!("Stripe::balance(): returned {}: {}", status, body);
+        }
+
+        let res: Response = serde_json::from_str(&body)?;
+        Ok(Balance {
+            available: res.available.iter().map(|funds| funds.amount).sum(),
+            pending: res.pending.iter().map(|funds| funds.amount).sum(),
+        })
+    }
+
+    /// List the balance transactions included in a payout.
+    pub async fn payout_balance_transactions(&self, payout_id: &str) -> Result<Vec<BalanceTransaction>> {
+        self.list("balance_transactions", &[("payout", payout_id), ("expand[]", "data.source")])
+            .await
+    }
+
+    /// De-paginate a list endpoint.
+    async fn list<T: serde::de::DeserializeOwned>(
+        &self, path: &str, query: &[(&str, &str)],
+    ) -> Result<Vec<T>> {
+        #[derive(serde::Deserialize)]
+        struct Page {
+            data: Vec<serde_json::Value>,
+            has_more: bool,
+        }
+
+        let mut items = Vec::new();
+        let mut starting_after: Option<String> = None;
+        loop {
+            #[rustfmt::skip]
+            let res = self.http
+                .get(format!("https://api.stripe.com/v1/{path}"))
+                .header("Stripe-Version", API_VERSION)
+                .header(header::AUTHORIZATION, format!("Bearer {}", self.secret_key))
+                .query(&[("limit", "100")])
+                .query(query)
+                .query(&[("starting_after", &starting_after)])
+                .timeout(REQUEST_TIMEOUT)
+                .send().await?;
+
+            let status = res.status();
+            let body = res.text().await?;
+            if !status.is_success() {
+                bail!("Stripe::list(): GET {} returned {}: {}", path, status, body);
+            }
+
+            let page: Page = serde_json::from_str(&body)?;
+            starting_after = page.data.last().and_then(|item| item["id"].as_str()).map(str::to_owned);
+            for item in page.data {
+                items.push(serde_json::from_value(item)?);
+            }
+            tracing::info!("Stripe::list(): fetched {} {path} with query={query:?}", items.len());
+            if !page.has_more {
+                return Ok(items);
+            }
+        }
     }
 }

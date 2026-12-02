@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT * FROM stripe_balance_transactions",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "created_at",
+        "ordinal": 1,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "available_on",
+        "ordinal": 2,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "category",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "amount",
+        "ordinal": 4,
+        "type_info": "Integer"
+      },
+      {
+        "name": "fee",
+        "ordinal": 5,
+        "type_info": "Integer"
+      },
+      {
+        "name": "stripe_payment_intent_id",
+        "ordinal": 6,
+        "type_info": "Text"
+      },
+      {
+        "name": "event_slug",
+        "ordinal": 7,
+        "type_info": "Text"
+      },
+      {
+        "name": "payout_id",
+        "ordinal": 8,
+        "type_info": "Text"
+      },
+      {
+        "name": "ack",
+        "ordinal": 9,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "e8fd6249238cf9a1bbe90c5a9958faa92c5e509eaafa321f4dcf51ad84e32337"
+}

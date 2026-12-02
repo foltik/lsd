@@ -468,6 +468,42 @@ impl RsvpSession {
         Ok(line_items)
     }
 
+    /// List all paid sessions.
+    pub async fn list_payments(db: &Db) -> Result<Vec<SessionPayment>> {
+        Ok(sqlx::query_as!(
+            SessionPayment,
+            r#"SELECT
+                   rs.stripe_payment_intent_id AS payment_intent_id,
+                   rs.status,
+                   rs.event_id,
+                   COALESCE(SUM(r.contribution), 0) AS "contribution!: i64",
+                   COALESCE(SUM(NOT r.deleted AND r.contribution > 0), 0) AS "paid_rsvps!: i64"
+                FROM rsvp_sessions rs
+                LEFT JOIN (
+                    SELECT session_id, contribution, FALSE AS deleted FROM rsvps
+                    UNION ALL
+                    SELECT session_id, contribution, TRUE FROM deleted_rsvps
+                ) r ON r.session_id = rs.id
+                WHERE rs.stripe_payment_intent_id IS NOT NULL OR rs.status = ?
+                GROUP BY rs.id"#,
+            Self::PAYMENT_CONFIRMED,
+        )
+        .fetch_all(db)
+        .await?)
+    }
+
+    /// Creation time of the first session paid through stripe.
+    /// Events before this are considered imported and will be excluded from reconciliation.
+    pub async fn first_payment_at(db: &Db) -> Result<Option<NaiveDateTime>> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT MIN(created_at) AS "created_at: NaiveDateTime"
+               FROM rsvp_sessions
+               WHERE stripe_payment_intent_id IS NOT NULL"#
+        )
+        .fetch_one(db)
+        .await?)
+    }
+
     /// List all sessions for debug view (only for events within last 24hrs).
     pub async fn list_debug(db: &Db) -> Result<Vec<DebugSession>> {
         let sessions = sqlx::query_as!(
@@ -532,6 +568,16 @@ impl RsvpSession {
             })
             .collect())
     }
+}
+
+/// Session payment totals for reconciling against stripe.
+pub struct SessionPayment {
+    /// None if imported from the old event system.
+    pub payment_intent_id: Option<String>,
+    pub status: String,
+    pub event_id: i64,
+    pub contribution: i64,
+    pub paid_rsvps: i64,
 }
 
 struct DebugSessionRow {
