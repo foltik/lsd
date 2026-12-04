@@ -9,7 +9,7 @@ use crate::prelude::*;
 use crate::utils::config::ClickerConfig;
 
 pub fn add_routes(router: AppRouter) -> AppRouter {
-    router.restricted_routes(User::ADMIN, |r| {
+    router.restricted_routes(User::CLICKER, |r| {
         r.route("/clicker", get(page)).route("/events/{id}/clicker", get(event_page))
     })
 }

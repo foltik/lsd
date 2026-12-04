@@ -46,8 +46,11 @@
       </symbol>
     </svg>
     {% endif %}
+    {% let write = user | has_role("events_write") %}
+    {% let clicker = user | has_role("clicker") %}
     <header>
       <h1 class="title">Events</h1>
+      {% if write %}
       <div class="buttons">
         {% if all %}
           <a class="ext/button" href="/events">Show Recent</a>
@@ -56,6 +59,7 @@
         {% endif %}
         <a class="ext/button :green" href="/events/new">New Event</a>
       </div>
+      {% endif %}
     </header>
     {% for event in events %}
       <div class="event" role="group" aria-label="{{ event.title }}">
@@ -69,15 +73,18 @@
         <time datetime="{{ event.start.date() }}">
           {{ event.start | format_datetime("%a %b %d, %Y") }}
         </time>
-        {% if !event.is_external() %}
+        {% if !event.is_external() && write %}
         <span class="stats">{{ event.rsvp_count }}/{{ event.capacity }} RSVPed{% if event.refund_count > 0 %} • {{ event.refund_count }} refunded{% endif %} • ${{ event.total_contributions }} in contributions</span>
         {% endif %}
         <div class="actions">
+          {% if write %}
           <a class="ext/button :icon" href="/events/{{ event.id }}/edit">
             {% if !all %}<svg width="16" height="16"><use href="#icon-edit" /></svg>{% endif %}
             <span>Edit</span>
           </a>
+          {% endif %}
           {% if !event.is_external() %}
+          {% if write %}
           <a
             class="ext/button :icon"
             href="/events/{{ event.id }}/description/edit"
@@ -114,6 +121,8 @@
             {% if !all %}<svg width="16" height="16"><use href="#icon-stats" /></svg>{% endif %}
             <span>Stats</span>
           </a>
+          {% endif %}
+          {% if clicker %}
           {% if self.has_clicks(event.id) %}
           <a class="ext/button :icon :green" href="/events/{{ event.id }}/clicker">
             {% if !all %}<svg width="16" height="16"><use href="#icon-stats" /></svg>{% endif %}
@@ -125,11 +134,15 @@
             <span>Clicker</span>
           </button>
           {% endif %}
+          {% endif %}
+          {% if write %}
           <a class="ext/button :icon" href="/events/{{ event.id }}/links">
             {% if !all %}<svg width="16" height="16"><use href="#icon-link" /></svg>{% endif %}
             <span>Links</span>
           </a>
           {% endif %}
+          {% endif %}
+          {% if write %}
           <form
             action="/events/{{ event.id }}/duplicate"
             method="post"
@@ -150,6 +163,7 @@
               <span>Delete</span>
             </button>
           </form>
+          {% endif %}
         </div>
       </div>
     {% endfor %}

@@ -109,6 +109,12 @@ impl User {
     pub const ADMIN: &'static str = "admin";
     /// Can manage posts.
     pub const WRITER: &'static str = "writer";
+    /// Can view the events list.
+    pub const EVENTS_READ: &'static str = "events_read";
+    /// Can manage events, attendees, refunds, and event emails.
+    pub const EVENTS_WRITE: &'static str = "events_write";
+    /// Can view clicker pages.
+    pub const CLICKER: &'static str = "clicker";
 
     pub async fn get_or_create(db: &Db, info: &CreateUser) -> Result<User> {
         Ok(match Self::lookup_by_email(db, &info.email).await? {
@@ -495,6 +501,15 @@ impl User {
     }
 
     pub fn has_staff_role(&self) -> bool {
-        self.roles.iter().any(|r| [Self::ADMIN, Self::WRITER].contains(&&**r))
+        self.roles.iter().any(|r| {
+            [
+                Self::ADMIN,
+                Self::WRITER,
+                Self::EVENTS_READ,
+                Self::EVENTS_WRITE,
+                Self::CLICKER,
+            ]
+            .contains(&&**r)
+        })
     }
 }

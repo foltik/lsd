@@ -29,10 +29,12 @@ pub fn add_routes(router: AppRouter) -> AppRouter {
                 .route("/e/{slug}/rsvp/edit", get(rsvp::edit_guests_page).post(rsvp::edit_guests_form))
                 .route("/e/{slug}/{link_slug}", get(rsvp::link_page).post(rsvp::link_form))
         })
-        .restricted_routes(User::ADMIN, |r| {
+        .restricted_routes(User::EVENTS_READ, |r| {
             r.route("/events", get(read::list_page))
                 .route("/events/all", get(read::list_all_page))
-                .route("/events/sessions", get(read::sessions_page))
+        })
+        .restricted_routes(User::EVENTS_WRITE, |r| {
+            r.route("/events/sessions", get(read::sessions_page))
                 .route("/events/sessions/{id}", delete(read::delete_session))
                 .route("/events/new", get(edit::new_page))
                 .route("/events/{id}/edit", get(edit::edit_page).post(edit::edit_form))
@@ -412,8 +414,10 @@ mod edit {
             }
             Event::EXTERNAL => {
                 // External events are links elsewhere: a url and no RSVP machinery.
-                if url::Url::parse(form.event.url.as_deref().unwrap_or("")).is_err() {
-                    bail_bad_request!("Invalid url.");
+                // Scheme check blocks javascript: urls, which would run when an admin clicks the link.
+                match url::Url::parse(form.event.url.as_deref().unwrap_or("")) {
+                    Ok(url) if ["http", "https"].contains(&url.scheme()) => {}
+                    _ => bail_bad_request!("Invalid url."),
                 }
                 form.event.capacity = 0;
                 form.event.unlisted = false;
@@ -1900,7 +1904,9 @@ mod rsvp {
 
         // Expire the old checkout session, a new one is created at the new price
         if let Some(checkout_session_id) = session.stripe_checkout_session_id.clone() {
-            tracing::info!("Expiring stripe_checkout_session_id={checkout_session_id} after changing selection");
+            tracing::info!(
+                "Expiring stripe_checkout_session_id={checkout_session_id} after changing selection"
+            );
             state.stripe.expire_session(&checkout_session_id).await?;
         }
         session.clear_stripe_client_secret(&state.db).await?;

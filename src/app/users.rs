@@ -4,7 +4,7 @@ use crate::prelude::*;
 /// Add all `users` routes to the router.
 #[rustfmt::skip]
 pub fn add_routes(router: AppRouter) -> AppRouter {
-    router.restricted_routes(User::ADMIN, |r| {
+    router.restricted_routes(User::EVENTS_WRITE, |r| {
         r.route("/users/search", get(search))
     })
 }

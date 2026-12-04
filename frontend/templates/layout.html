@@ -28,6 +28,10 @@
             href="/dashboard"
           {% else if user | has_role("writer") %}
             href="/posts"
+          {% else if user | has_role("events_read") %}
+            href="/events"
+          {% else if user | has_role("clicker") %}
+            href="/clicker"
           {% else %}
             href="/"
           {% endif %}
