@@ -57,6 +57,9 @@ pub struct AppConfig {
     pub tz: Tz,
     /// How long until a login session expires.
     pub session_expiry_days: u32,
+    /// Generic 32 byte hex HMAC-SHA256 key (for deriving other keys).
+    #[serde(deserialize_with = "hmac_sha256_hex")]
+    pub secret: Hmac<Sha256>,
 }
 
 /// Database configuration.

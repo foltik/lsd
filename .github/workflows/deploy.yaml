@@ -55,6 +55,7 @@ jobs:
           TELEGRAM_API_KEY: ${{ secrets.TELEGRAM_API_KEY }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CLICKER_KEY: ${{ secrets.CLICKER_KEY }}
+          APP_SECRET: ${{ secrets.APP_SECRET }}
 
       - name: Generate content hashes
         run: |

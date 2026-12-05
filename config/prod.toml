@@ -3,6 +3,7 @@ domain = "lightandsound.design"
 url = "https://lightandsound.design"
 tz = "America/New_York"
 session_expiry_days = 30
+secret = "$APP_SECRET"
 
 [db]
 file = "db.sqlite"

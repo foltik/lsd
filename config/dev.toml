@@ -3,6 +3,7 @@ domain = "localhost"
 url = "https://localhost:4433"
 tz = "America/New_York"
 session_expiry_days = 365
+secret = "a654aab3056397cec335e67fe19939310d525998ba887a854b235f61847dadf5"
 
 [db]
 file = "db.sqlite"

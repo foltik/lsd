@@ -5,6 +5,7 @@ use axum::body::Bytes;
 use axum::extract::ConnectInfo;
 use bytes::Buf as _;
 use h3_util::server_body::send_h3_server_body;
+use hmac::Mac as _;
 use tower::ServiceExt as _;
 
 use crate::prelude::*;
@@ -23,7 +24,20 @@ async fn serve(
 ) -> Result<()> {
     tls.alpn_protocols = vec![b"h3".to_vec()];
     let tls = quinn::crypto::rustls::QuicServerConfig::try_from(tls)?;
-    let endpoint = quinn::Endpoint::server(quinn::ServerConfig::with_crypto(Arc::new(tls)), addr)?;
+
+    // Derive a reset key that's stable across restarts.
+    // This lets us reset old QUIC connections instead of silently dropping their packets until the client times out.
+    let reset_key = ring::hmac::Key::new(
+        ring::hmac::HMAC_SHA256,
+        &config().app.secret.clone().chain_update(b"reset_key").finalize().into_bytes(),
+    );
+
+    let endpoint = quinn::Endpoint::new(
+        quinn::EndpointConfig::new(Arc::new(reset_key)),
+        Some(quinn::ServerConfig::with_crypto(Arc::new(tls))),
+        std::net::UdpSocket::bind(addr)?,
+        Arc::new(quinn::TokioRuntime),
+    )?;
 
     while let Some(incoming) = endpoint.accept().await {
         let router = router.clone();
