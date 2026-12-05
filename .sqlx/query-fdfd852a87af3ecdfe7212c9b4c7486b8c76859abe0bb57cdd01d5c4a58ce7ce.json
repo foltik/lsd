@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT CAST(COALESCE(SUM(d.delta), 0) AS INT) AS \"count!: i64\" FROM clicker_deltas d, events e\n               WHERE e.id = ?\n               AND d.time BETWEEN datetime(e.start, '-1 hours') AND COALESCE(datetime(e.end, '+6 hours'), datetime(e.start, '+12 hours'))\n               AND NOT EXISTS (\n                   SELECT 1 FROM events o\n                   WHERE o.start >= e.start AND (o.start > e.start OR o.id < e.id)\n                   AND d.time BETWEEN datetime(o.start, '-1 hours') AND COALESCE(datetime(o.end, '+6 hours'), datetime(o.start, '+12 hours'))\n               )",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fdfd852a87af3ecdfe7212c9b4c7486b8c76859abe0bb57cdd01d5c4a58ce7ce"
+}

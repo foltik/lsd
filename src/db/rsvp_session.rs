@@ -536,8 +536,11 @@ impl RsvpSession {
                 r.contribution,
                 u.email
             FROM rsvps r
+            JOIN rsvp_sessions s ON s.id = r.session_id
+            JOIN events e ON e.id = s.event_id
             JOIN spots sp ON sp.id = r.spot_id
-            LEFT JOIN users u ON u.id = r.user_id"#
+            LEFT JOIN users u ON u.id = r.user_id
+            WHERE e.start > datetime('now', '-24 hours')"#
         )
         .fetch_all(db)
         .await?;

@@ -30,7 +30,7 @@ impl ClickerDelta {
                AND d.time BETWEEN datetime(e.start, '-1 hours') AND COALESCE(datetime(e.end, '+6 hours'), datetime(e.start, '+12 hours'))
                AND NOT EXISTS (
                    SELECT 1 FROM events o
-                   WHERE (o.start > e.start OR (o.start = e.start AND o.id < e.id))
+                   WHERE o.start >= e.start AND (o.start > e.start OR o.id < e.id)
                    AND d.time BETWEEN datetime(o.start, '-1 hours') AND COALESCE(datetime(o.end, '+6 hours'), datetime(o.start, '+12 hours'))
                )"#,
             event_id
@@ -46,7 +46,7 @@ impl ClickerDelta {
                WHERE e.id = ? AND d.time BETWEEN datetime(e.start, '-1 hours') AND COALESCE(datetime(e.end, '+6 hours'), datetime(e.start, '+12 hours'))
                AND NOT EXISTS (
                    SELECT 1 FROM events o
-                   WHERE (o.start > e.start OR (o.start = e.start AND o.id < e.id))
+                   WHERE o.start >= e.start AND (o.start > e.start OR o.id < e.id)
                    AND d.time BETWEEN datetime(o.start, '-1 hours') AND COALESCE(datetime(o.end, '+6 hours'), datetime(o.start, '+12 hours'))
                )
                ORDER BY d.time"#,
@@ -65,7 +65,7 @@ impl ClickerDelta {
                    WHERE d.time BETWEEN datetime(e.start, '-1 hours') AND COALESCE(datetime(e.end, '+6 hours'), datetime(e.start, '+12 hours'))
                    AND NOT EXISTS (
                        SELECT 1 FROM events o
-                       WHERE (o.start > e.start OR (o.start = e.start AND o.id < e.id))
+                       WHERE o.start >= e.start AND (o.start > e.start OR o.id < e.id)
                        AND d.time BETWEEN datetime(o.start, '-1 hours') AND COALESCE(datetime(o.end, '+6 hours'), datetime(o.start, '+12 hours'))
                    )
                )

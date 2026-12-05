@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT\n                r.session_id,\n                sp.name AS spot_name,\n                r.contribution,\n                u.email\n            FROM rsvps r\n            JOIN spots sp ON sp.id = r.spot_id\n            LEFT JOIN users u ON u.id = r.user_id",
+  "query": "SELECT\n                r.session_id,\n                sp.name AS spot_name,\n                r.contribution,\n                u.email\n            FROM rsvps r\n            JOIN rsvp_sessions s ON s.id = r.session_id\n            JOIN events e ON e.id = s.event_id\n            JOIN spots sp ON sp.id = r.spot_id\n            LEFT JOIN users u ON u.id = r.user_id\n            WHERE e.start > datetime('now', '-24 hours')",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       true
     ]
   },
-  "hash": "ef4e33d3ac04980a5e3df62c1d8f1d8fcfe766edf9dcad5cda2a50bf28c83016"
+  "hash": "be62193c47178a860d925b2e3c8567c240975a1ca71ebd68ec0cea55ce3c6bdc"
 }
