@@ -210,7 +210,11 @@ async fn event_page(
     }
 
     let curr_event = Event::lookup_by_id(&state.db, id).await?.ok_or_else(not_found)?;
-    let all_events = ClickerDelta::events_with_clicks(&state.db).await?;
+    let mut all_events = ClickerDelta::events_with_clicks(&state.db).await?;
+    if !all_events.iter().any(|e| e.id == curr_event.id) {
+        let i = all_events.partition_point(|e| e.start > curr_event.start);
+        all_events.insert(i, curr_event.clone());
+    }
 
     // Heuristics for deciding if an event is similar in start time or duration.
     const SIMILAR_START_MINUTES: i64 = 2 * 60;
