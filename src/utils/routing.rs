@@ -33,10 +33,12 @@ impl AppRouter {
         let subrouter = subrouter.route_layer(axum::middleware::from_fn_with_state(
             self.state.clone(),
             move |user: User, req: Request, next: Next| async move {
+                // Note only logged-in users without permission will see the unauthorized page.
+                // Anyone not logged in will be sent to /login by the User extractor.
                 if !user.has_role(role) {
-                    return Err(Redirect::to(&format!("/login?redirect={}", req.uri().path())));
+                    bail_unauthorized!();
                 }
-                Ok(next.run(req).await)
+                Ok::<_, HtmlError>(next.run(req).await)
             },
         ));
         self.router = self.router.merge(subrouter);
