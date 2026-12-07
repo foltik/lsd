@@ -7,17 +7,26 @@
     <header>
       <h1>Login</h1>
     </header>
-    <form class="ext/form" action="/login" method="post">
-      <div class="field">
-        <label for="email">Email</label>
-        <input type="email" id="email" name="email" />
-      </div>
-      <div class="field">
-        <button type="submit">Login</button>
-      </div>
-      {% if let Some(redirect) = redirect %}
-        <input name="redirect" type="hidden" value="{{ redirect }}" />
-      {% endif %}
-    </form>
+    {% if let Some(user) = user %}
+      <form class="ext/form" action="/logout" method="post">
+        <p>You're logged in as {{ user.email }}.</p>
+        <div class="field">
+          <button type="submit">Logout</button>
+        </div>
+      </form>
+    {% else %}
+      <form class="ext/form" action="/login" method="post">
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email" />
+        </div>
+        <div class="field">
+          <button type="submit">Login</button>
+        </div>
+        {% if let Some(redirect) = redirect %}
+          <input name="redirect" type="hidden" value="{{ redirect }}" />
+        {% endif %}
+      </form>
+    {% endif %}
   </section>
 {% endblock content %}

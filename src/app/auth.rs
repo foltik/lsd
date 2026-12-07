@@ -18,6 +18,7 @@
 //!    - `/register`: The user is prompted to enter their first/last name.
 //!      Upon submission, the user gets a new session cookie and is redirected home.
 
+use axum::Extension;
 use lettre::message::Mailbox;
 use lettre::message::header::ContentType;
 
@@ -29,6 +30,7 @@ use crate::prelude::*;
 pub fn add_routes(router: AppRouter) -> AppRouter {
     router.public_routes(|r| {
         r.route("/login", post(login_form).get(login_link))
+            .route("/logout", post(logout_link))
     })
 }
 
@@ -48,14 +50,25 @@ pub fn add_middleware(router: AxumRouter, state: SharedAppState) -> AxumRouter {
                         _ => {}
                     }
                 }
-                None => cookies = cookies.remove("session"),
+                None => cookies = cookies.remove(session_cookie(&state.config, token)),
             }
         }
-        let response = next.run(request).await;
+        let mut response = next.run(request).await;
+        match response.extensions_mut().remove::<SessionOp>() {
+            Some(SessionOp::Set(token)) => cookies = cookies.add(session_cookie(&state.config, token)),
+            Some(SessionOp::Clear) => cookies = cookies.remove(session_cookie(&state.config, String::new())),
+            None => {}
+        }
         Ok((cookies, response).into_response())
     }
     router.layer(axum::middleware::from_fn_with_state(state, session_middleware))
 }
+#[derive(Clone)]
+enum SessionOp {
+    Set(String),
+    Clear,
+}
+
 /// Enable extracting an `Option<User>` in a handler.
 impl<S: Send + Sync> axum::extract::OptionalFromRequestParts<S> for User {
     type Rejection = Infallible;
@@ -151,13 +164,8 @@ impl LoginQuery {
 async fn login_link(
     user: Option<User>, State(state): State<SharedAppState>, Query(query): Query<LoginQuery>,
 ) -> HtmlResult {
-    // If user is already logged in for some reason, just follow the redirect
-    if user.is_some() {
-        return Ok(query.redirect().into_response());
-    }
-
-    // If there's no token, just show the login page.
     let Some(token) = &query.token else {
+        // If visiting /login directly, show the login page.
         #[derive(Template, WebTemplate)]
         #[template(path = "auth/login.html")]
         struct Html {
@@ -174,10 +182,14 @@ async fn login_link(
     };
     LoginToken::delete_by_token(&state.db, token).await?;
     let token = SessionToken::create(&state.db, &user).await?;
-    let cookie = session_cookie(&state.config, token).to_string();
+    Ok((Extension(SessionOp::Set(token)), query.redirect()).into_response())
+}
 
-    let headers = [(header::SET_COOKIE, cookie)];
-    Ok((headers, query.redirect()).into_response())
+async fn logout_link(State(state): State<SharedAppState>, cookies: CookieJar) -> HtmlResult {
+    if let Some(cookie) = cookies.get("session") {
+        SessionToken::delete_by_token(&state.db, cookie.value()).await?;
+    }
+    Ok((Extension(SessionOp::Clear), Redirect::to("/")).into_response())
 }
 
 fn session_cookie(config: &Config, token: String) -> Cookie<'static> {

@@ -31,6 +31,13 @@ impl SessionToken {
 
         Ok(token)
     }
+
+    pub async fn delete_by_token(db: &Db, token: &str) -> Result<()> {
+        sqlx::query!("DELETE FROM session_tokens WHERE token = ?", token)
+            .execute(db)
+            .await?;
+        Ok(())
+    }
 }
 
 impl LoginToken {
