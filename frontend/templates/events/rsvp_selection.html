@@ -28,6 +28,15 @@
     <header>
       <h1>What will you <em>contribute</em>?</h1>
     </header>
+    {% if let Some(summary) = event.spots_summary %}
+      <div class="summary">
+        {% for paragraph in summary.split("\n\n") %}
+          {% if !paragraph.trim().is_empty() %}
+            <p>{{ paragraph | safe }}</p>
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% endif %}
     <form id="form" class="ext/form">
       {% for spot in spots %}
         <div

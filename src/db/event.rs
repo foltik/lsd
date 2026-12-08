@@ -25,6 +25,7 @@ pub struct Event {
     pub guest_list_id: Option<i64>,
     pub spots_per_person: Option<i64>,
     pub artist_share: i64,
+    pub spots_summary: Option<String>,
 
     pub description_html: Option<String>,
     pub description_updated_at: Option<NaiveDateTime>,
@@ -63,6 +64,7 @@ pub struct UpdateEvent {
     pub guest_list_id: Option<i64>,
     pub spots_per_person: Option<i64>,
     pub artist_share: i64,
+    pub spots_summary: Option<String>,
 }
 
 /// Event with RSVP count for the admin list page.
@@ -247,8 +249,8 @@ impl Event {
         let token = format!("{:08x}", OsRng.r#gen::<u64>());
         let event_id = sqlx::query!(
             r#"INSERT INTO events
-               (token, kind, title, slug, url, start, end, capacity, unlisted, closed, guest_list_id, spots_per_person, artist_share)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+               (token, kind, title, slug, url, start, end, capacity, unlisted, closed, guest_list_id, spots_per_person, artist_share, spots_summary)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
             token,
             event.kind,
             event.title,
@@ -262,6 +264,7 @@ impl Event {
             event.guest_list_id,
             event.spots_per_person,
             event.artist_share,
+            event.spots_summary,
         )
         .execute(db)
         .await?
@@ -288,7 +291,8 @@ impl Event {
                     closed = ?,
                     guest_list_id = ?,
                     spots_per_person = ?,
-                    artist_share = ?
+                    artist_share = ?,
+                    spots_summary = ?
                 WHERE id = ?"#,
             event.title,
             event.slug,
@@ -301,6 +305,7 @@ impl Event {
             event.guest_list_id,
             event.spots_per_person,
             event.artist_share,
+            event.spots_summary,
             id
         )
         .execute(db)
@@ -523,12 +528,12 @@ impl Event {
         let token = format!("{:08x}", OsRng.r#gen::<u64>());
         let new_event_id = sqlx::query!(
             r#"INSERT INTO events
-               (token, kind, title, slug, url, start, end, capacity, unlisted, closed, guest_list_id, spots_per_person, artist_share,
+               (token, kind, title, slug, url, start, end, capacity, unlisted, closed, guest_list_id, spots_per_person, artist_share, spots_summary,
                 description_html, description_updated_at,
                 invite_subject, invite_html, invite_updated_at,
                 confirmation_subject, confirmation_html, confirmation_updated_at,
                 dayof_subject, dayof_html, dayof_updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                        ?, ?,
                        ?, ?, ?,
                        ?, ?, ?,
@@ -546,6 +551,7 @@ impl Event {
             event.guest_list_id,
             event.spots_per_person,
             event.artist_share,
+            event.spots_summary,
             event.description_html,
             event.description_updated_at,
             event.invite_subject,

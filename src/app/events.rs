@@ -320,6 +320,7 @@ mod edit {
                 guest_list_id: None,
                 spots_per_person: None,
                 artist_share: 40,
+                spots_summary: None,
 
                 description_html: None,
                 description_updated_at: None,
@@ -425,6 +426,7 @@ mod edit {
                 form.event.guest_list_id = None;
                 form.event.spots_per_person = None;
                 form.event.artist_share = 0;
+                form.event.spots_summary = None;
                 form.spots = vec![];
             }
             _ => bail_invalid!(),

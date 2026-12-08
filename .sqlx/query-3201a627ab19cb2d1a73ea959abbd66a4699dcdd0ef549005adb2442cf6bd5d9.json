@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE events\n                SET title = ?,\n                    slug = ?,\n                    url = ?,\n                    start = ?,\n                    end = ?,\n                    capacity = ?,\n                    unlisted = ?,\n                    closed = ?,\n                    guest_list_id = ?,\n                    spots_per_person = ?,\n                    artist_share = ?,\n                    spots_summary = ?\n                WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 13
+    },
+    "nullable": []
+  },
+  "hash": "3201a627ab19cb2d1a73ea959abbd66a4699dcdd0ef549005adb2442cf6bd5d9"
+}

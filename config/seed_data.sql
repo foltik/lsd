@@ -52,6 +52,13 @@ INSERT OR IGNORE INTO events
     (6,  '00000000000000e6', 'internal', 70,           'A full Present Sounds',                       'closed-present-sounds',     NULL,                  'A closed person will present sounds.',    '2024-01-01 00:00:00',  '2030-10-31 23:00:00', '2030-11-01 03:00:00', 20,       0,        NULL,          1,      NULL),
     (7,  '00000000000000e7', 'internal', 70,           'An unlisted person will Present Sounds',      'unlisted-present-sounds',   NULL,                  'An unlisted person will present sounds.', '2024-01-01 00:00:00',  '2030-11-30 23:00:00', '2030-12-01 03:00:00', 20,       1,        NULL,          0,      1);
 
+UPDATE events SET spots_summary = 'We use tiered admission so the cost of each event is shared according to means. True Cost reflects what an event costs per person to produce, including rent, utilities, equipment, and base pay for our artists and workers. Admissions above At Cost cover admissions below it, so everyone gets in at a price that works for them.
+
+We ask people with financial security to choose At Cost or higher tier. This includes owning property or renting without strain, having savings or an inheritance, having loved ones who could support you in an emergency, or regularly spending on non-essentials like travel, restaurants, and shopping. Otherwise, choose the tier that best reflects your circumstances today. Circumstances change, and your choice can change from event to event.
+
+This system is a work in progress, and we want to hear from you. Use our <a href="https://example.com/feedback">feedback form</a> anonymously, or write to us at <a href="mailto:studio@example.com">studio@example.com</a>.'
+    WHERE id = 4 AND spots_summary IS NULL;
+
 CREATE TEMP TABLE seed_spots
     (event_id, id, name,                          description,                                                                                                                                                  qty_total, qty_per_person, kind,       sort, required_contribution, min_contribution, max_contribution, suggested_contribution, required_notice_hours);
 INSERT INTO seed_spots VALUES

@@ -179,6 +179,16 @@
           />
         </div>
 
+        <div class="field">
+          <label for="spots_summary">Spots summary</label>
+          <textarea
+            id="spots_summary"
+            name="spots_summary"
+            rows="6"
+            placeholder="Optional summary shown above spot selection. Separate paragraphs with a blank line."
+          >{% if let Some(summary) = event.spots_summary %}{{ summary }}{% endif %}</textarea>
+        </div>
+
         <div id="spots">
           <div class="header">
             <h2>Available Spots</h2>
@@ -460,6 +470,7 @@
         guest_list_id: value("guest_list_id"),
         spots_per_person: value("spots_per_person") || null,
         artist_share: value("artist_share"),
+        spots_summary: value("spots_summary"),
         spots: isExternal() ? [] : ui.spots().map((t, i) => {
           const kind = value("kind", t);
           const spot = {
