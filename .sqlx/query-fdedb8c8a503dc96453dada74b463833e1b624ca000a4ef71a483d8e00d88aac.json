@@ -11,12 +11,12 @@
       {
         "name": "rsvp_count!: i64",
         "ordinal": 1,
-        "type_info": "Integer"
+        "type_info": "Null"
       },
       {
         "name": "cart_count!: i64",
         "ordinal": 2,
-        "type_info": "Integer"
+        "type_info": "Null"
       }
     ],
     "parameters": {
@@ -24,8 +24,8 @@
     },
     "nullable": [
       false,
-      false,
-      false
+      null,
+      null
     ]
   },
   "hash": "fdedb8c8a503dc96453dada74b463833e1b624ca000a4ef71a483d8e00d88aac"

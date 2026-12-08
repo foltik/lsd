@@ -41,27 +41,27 @@
       {
         "name": "version!: i64",
         "ordinal": 7,
-        "type_info": "Integer"
+        "type_info": "Null"
       },
       {
         "name": "roles!: String",
         "ordinal": 8,
-        "type_info": "Text"
+        "type_info": "Null"
       }
     ],
     "parameters": {
       "Right": 6
     },
     "nullable": [
-      true,
-      true,
-      true,
-      true,
+      false,
+      false,
       true,
       true,
       true,
       false,
-      false
+      false,
+      null,
+      null
     ]
   },
   "hash": "e218ba0958d33595d25a1be28239ea806acd2b81c2d8e4fcdf7e3e6bd62b4b65"

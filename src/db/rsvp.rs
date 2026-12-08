@@ -148,7 +148,7 @@ impl Rsvp {
                     WHEN rs.user_id IS NOT NULL AND rs.user_id != r.user_id
                     THEN hu.first_name || ' ' || hu.last_name
                     ELSE NULL
-                END AS guest_of,
+                END AS "guest_of?: String",
 
                 sp.name AS spot_name,
                 r.contribution AS "contribution!",
@@ -228,7 +228,7 @@ impl Rsvp {
         Ok(sqlx::query_as!(
             AttendeeRsvp,
             r#"SELECT r.id AS rsvp_id, r.user_id, s.name AS spot_name,
-                    u.first_name, u.last_name, u.email, u.phone, r.contribution
+                    u.first_name, u.last_name, u.email AS "email?", u.phone, r.contribution
              FROM rsvps r
              JOIN spots s ON s.id = r.spot_id
              JOIN rsvp_sessions rs ON rs.id = r.session_id
@@ -287,7 +287,7 @@ impl Rsvp {
         )
         .fetch_all(db)
         .await?;
-        Ok(rows.into_iter().map(|r| crate::map_row_fuck!(r)).collect())
+        Ok(rows.into_iter().map(|r| crate::map_row!(r)).collect())
     }
 
     /// List attendee info for all RSVPs across a user's active sessions for an event.
@@ -295,7 +295,7 @@ impl Rsvp {
         Ok(sqlx::query_as!(
             AttendeeRsvp,
             r#"SELECT r.id AS rsvp_id, r.user_id, s.name AS spot_name,
-                    u.first_name, u.last_name, u.email, u.phone, r.contribution
+                    u.first_name, u.last_name, u.email AS "email?", u.phone, r.contribution
              FROM rsvps r
              JOIN spots s ON s.id = r.spot_id
              JOIN rsvp_sessions rs ON rs.id = r.session_id
