@@ -39,6 +39,7 @@
     {% endif %}
     <form id="form" class="ext/form">
       {% for spot in spots %}
+        {% if spot.qty_total > 0 %}
         <div
           class="spot"
           role="group"
@@ -127,6 +128,7 @@
             </div>
           </div>
         </div>
+        {% endif %}
       {% endfor %}
     </form>
     <div id="events/rsvp/actions">
