@@ -1068,8 +1068,16 @@ mod edit {
         let event = Event::lookup_by_id(&state.db, id).await?.ok_or_else(not_found)?;
         let capacity = event.capacity + EventLink::separate_capacity_for_event(&state.db, event.id).await?;
         let mut rsvps = Rsvp::list_for_admin_attendees(&state.db, event.id).await?;
-        if let Some(link) = &query.link {
-            rsvps.retain(|r| r.link_slug.as_ref() == Some(link));
+        let link = match &query.link {
+            Some(slug) => Some(
+                EventLink::lookup_by_slug(&state.db, event.id, slug)
+                    .await?
+                    .ok_or_else(not_found)?,
+            ),
+            None => None,
+        };
+        if let Some(link) = &link {
+            rsvps.retain(|r| r.link_slug.as_ref() == Some(&link.slug));
         }
 
         #[derive(Template, WebTemplate)]
@@ -1083,7 +1091,7 @@ mod edit {
             total_contributions: i64,
             show_notes: bool,
             show_links: bool,
-            link: Option<String>,
+            link: Option<EventLink>,
             rsvps: Vec<AdminAttendeesRsvp>,
         }
 
@@ -1101,7 +1109,7 @@ mod edit {
             total_contributions,
             show_notes,
             show_links,
-            link: query.link,
+            link,
             rsvps,
         }
         .into_response())

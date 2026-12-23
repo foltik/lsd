@@ -10,7 +10,7 @@
     </header>
     {% if let Some(link) = link %}
       <div class="filter">
-        <span>Showing stats for link: <strong>/{{ link.slug }}</strong></span>
+        <span>Showing stats for link: {% if link.description.is_empty() %}<strong>/{{ link.slug }}</strong>{% else %}<strong>{{ link.description }}</strong> (/{{ link.slug }}){% endif %}</span>
       </div>
     {% endif %}
     <div class="card total">

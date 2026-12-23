@@ -68,7 +68,7 @@
         <select id="link_id" name="link_id" class="ext/select">
           <option value="" selected></option>
           {% for link in links %}
-            <option value="{{ link.id }}">/{{ link.slug }}</option>
+            <option value="{{ link.id }}">{% if link.description.is_empty() %}/{{ link.slug }}{% else %}{{ link.description }} (/{{ link.slug }}){% endif %}</option>
           {% endfor %}
         </select>
       </div>

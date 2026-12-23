@@ -23,7 +23,7 @@
     </header>
     {% if let Some(link) = link %}
       <div class="filter">
-        <span>Showing only RSVPs through <strong>/{{ link }}</strong></span>
+        <span>Showing only RSVPs through {% if link.description.is_empty() %}<strong>/{{ link.slug }}</strong>{% else %}<strong>{{ link.description }}</strong> (/{{ link.slug }}){% endif %}</span>
         <a href="/events/{{ event.id }}/attendees">Show all</a>
       </div>
     {% endif %}
