@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO manual_rsvps (event_id, link_id, user_id, first_name, last_name, creator_user_id, note)\n             VALUES (?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "1227929bffe9fb013b91ac1e94101e1c79f56a9840f8e21a397e52820a30aa34"
+}

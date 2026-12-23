@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM manual_rsvps WHERE link_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "bb4a21fcce085d08c7de7659ebcb029bcc556a20870050b3a5cd532b394c39f6"
+}

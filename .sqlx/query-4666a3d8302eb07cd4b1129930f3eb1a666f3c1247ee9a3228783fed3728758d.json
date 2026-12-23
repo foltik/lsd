@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                 COALESCE(SUM(CASE WHEN el.separate_spots THEN 0 ELSE 1 END), 0) AS \"manual_count!: i64\",\n                 COALESCE(SUM(CASE WHEN m.link_id = ? THEN 1 ELSE 0 END), 0) AS \"link_manual_count!: i64\"\n               FROM manual_rsvps m\n               LEFT JOIN event_links el ON el.id = m.link_id\n               WHERE m.event_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "manual_count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "link_manual_count!: i64",
+        "ordinal": 1,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "4666a3d8302eb07cd4b1129930f3eb1a666f3c1247ee9a3228783fed3728758d"
+}

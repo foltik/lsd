@@ -582,11 +582,12 @@ impl Event {
     /// Calculate number of spots available of each type for this event.
     /// `held_rsvps` = all held RSVPs for the event (may or may not include current session).
     /// `user_id` = the user whose held RSVPs count toward per-person limits, if any.
-    /// `manual_count` = all manually added RSVPs counted toward capacity
+    /// `manual_count` = manually added RSVPs using the event's capacity
+    /// `link_manual_count` = manually added RSVPs on `link`
     /// `link` = the session's entry link, if any
     pub fn compute_limits(
         &self, spots: &[Spot], held_rsvps: &[HeldRsvp], user_id: Option<i64>, manual_count: i64,
-        link: Option<&EventLink>,
+        link_manual_count: i64, link: Option<&EventLink>,
     ) -> EventLimits {
         let spots_link_id = link.filter(|link| link.separate_spots).map(|link| link.id);
         let held_rsvps: Vec<&HeldRsvp> =
@@ -602,7 +603,8 @@ impl Event {
         let capacity_limit = (self.capacity - held_rsvps.len() as i64 - manual_count).max(0);
         let capacity_limit = match link {
             Some(link) => {
-                let used = held_rsvps.iter().filter(|r| r.link_id == Some(link.id)).count() as i64;
+                let used = held_rsvps.iter().filter(|r| r.link_id == Some(link.id)).count() as i64
+                    + link_manual_count;
                 let link_limit = (link.capacity - used).max(0);
                 if link.separate_spots { link_limit } else { capacity_limit.min(link_limit) }
             }

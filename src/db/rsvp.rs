@@ -195,11 +195,12 @@ impl Rsvp {
                 '' AS "status!",
                 mr.note,
                 mr.id AS manual_id,
-                NULL AS link_slug,
+                el.slug AS link_slug,
                 FALSE AS is_deleted
             FROM manual_rsvps mr
             LEFT JOIN users u ON u.id = mr.user_id
             JOIN users cu ON cu.id = mr.creator_user_id
+            LEFT JOIN event_links el ON el.id = mr.link_id
             WHERE mr.event_id = ?
 
             ORDER BY 10;

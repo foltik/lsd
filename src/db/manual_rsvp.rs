@@ -1,3 +1,4 @@
+use crate::db::event_link::EventLink;
 use crate::db::rsvp::AttendeeEdit;
 use crate::prelude::*;
 
@@ -5,6 +6,7 @@ use crate::prelude::*;
 pub struct ManualRsvp {
     pub id: i64,
     pub event_id: i64,
+    pub link_id: Option<i64>,
     pub creator_user_id: i64,
     pub user_id: Option<i64>,
     pub first_name: Option<String>,
@@ -17,13 +19,14 @@ pub struct ManualRsvp {
 
 impl ManualRsvp {
     pub async fn create(
-        db: &Db, event_id: i64, user_id: Option<i64>, first_name: Option<&str>, last_name: Option<&str>,
-        creator_user_id: i64, note: Option<&str>,
+        db: &Db, event_id: i64, link_id: Option<i64>, user_id: Option<i64>, first_name: Option<&str>,
+        last_name: Option<&str>, creator_user_id: i64, note: Option<&str>,
     ) -> Result<()> {
         sqlx::query!(
-            "INSERT INTO manual_rsvps (event_id, user_id, first_name, last_name, creator_user_id, note)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO manual_rsvps (event_id, link_id, user_id, first_name, last_name, creator_user_id, note)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
             event_id,
+            link_id,
             user_id,
             first_name,
             last_name,
@@ -51,6 +54,23 @@ impl ManualRsvp {
             .fetch_one(db)
             .await?;
         Ok(row.count)
+    }
+
+    pub async fn counts(db: &Db, event_id: i64, link: Option<&EventLink>) -> Result<(i64, i64)> {
+        let link_id = link.map(|link| link.id);
+        let row = sqlx::query!(
+            r#"SELECT
+                 COALESCE(SUM(CASE WHEN el.separate_spots THEN 0 ELSE 1 END), 0) AS "manual_count!: i64",
+                 COALESCE(SUM(CASE WHEN m.link_id = ? THEN 1 ELSE 0 END), 0) AS "link_manual_count!: i64"
+               FROM manual_rsvps m
+               LEFT JOIN event_links el ON el.id = m.link_id
+               WHERE m.event_id = ?"#,
+            link_id,
+            event_id,
+        )
+        .fetch_one(db)
+        .await?;
+        Ok((row.manual_count, row.link_manual_count))
     }
 
     pub async fn user_committed_for_event(db: &Db, event_id: i64, user_id: i64) -> Result<bool> {

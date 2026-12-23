@@ -44,7 +44,7 @@ pub struct LinkSpot {
     pub qty_total: i64,
 }
 
-fn empty_as_none<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<i64>, D::Error> {
+pub fn empty_as_none<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<i64>, D::Error> {
     let s = <String as serde::Deserialize>::deserialize(d)?;
     match s.as_str() {
         "" => Ok(None),
@@ -199,9 +199,12 @@ impl EventLink {
         .await?)
     }
 
-    /// Delete a link *and* its spots, rsvps, and rsvp_sessions.
+    /// Delete a link *and* its spots, rsvps, manual rsvps, and rsvp_sessions.
     pub async fn delete(db: &Db, id: i64) -> Result<()> {
         sqlx::query!("DELETE FROM link_spots WHERE link_id = ?", id).execute(db).await?;
+        sqlx::query!("DELETE FROM manual_rsvps WHERE link_id = ?", id)
+            .execute(db)
+            .await?;
         sqlx::query!(
             "DELETE FROM rsvps WHERE session_id IN (SELECT id FROM rsvp_sessions WHERE link_id = ?)",
             id
