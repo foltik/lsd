@@ -1,9 +1,13 @@
+use rand::Rng;
+use rand::rngs::OsRng;
+
 use crate::prelude::*;
 
 #[derive(Debug, Clone, sqlx::FromRow, serde::Serialize)]
 pub struct EventLink {
     pub id: i64,
     pub event_id: i64,
+    pub token: String,
     pub slug: String,
     pub description: String,
     pub password: Option<String>,
@@ -56,6 +60,7 @@ fn from_json<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<
 #[derive(Debug, serde::Serialize)]
 pub struct EventLinkWithUses {
     pub id: i64,
+    pub token: String,
     pub slug: String,
     pub description: String,
     pub password: Option<String>,
@@ -94,6 +99,7 @@ impl EventLink {
             EventLinkWithUses,
             r#"SELECT
                  l.id,
+                 l.token,
                  l.slug,
                  l.description,
                  l.password,
@@ -116,10 +122,12 @@ impl EventLink {
     }
 
     pub async fn create(db: &Db, event_id: i64, link: &UpdateEventLink) -> Result<i64> {
+        let token = format!("{:08x}", OsRng.r#gen::<u64>());
         let row = sqlx::query!(
-            "INSERT INTO event_links (event_id, slug, description, password, capacity, separate_spots, bypass_closed, spots_per_person, closed)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO event_links (event_id, token, slug, description, password, capacity, separate_spots, bypass_closed, spots_per_person, closed)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             event_id,
+            token,
             link.slug,
             link.description,
             link.password,

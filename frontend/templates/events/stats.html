@@ -8,8 +8,13 @@
       <h1>{{ event.title }}</h1>
       <p class="date">{{ event.start | format_datetime("%a %b %d, %Y") }}</p>
     </header>
+    {% if let Some(link) = link %}
+      <div class="filter">
+        <span>Showing stats for link: <strong>/{{ link.slug }}</strong></span>
+      </div>
+    {% endif %}
     <div class="card total">
-      <h2 class="name">Total RSVPs (Averaging ${{ "{:.2}"|format(average_contribution) }})</h2>
+      <h2 class="name">Total RSVPs{% if attendees > 0 %} (Averaging ${{ "{:.2}"|format(average_contribution) }}){% endif %}</h2>
       <div class="split">
         <span class="count">{{ attendees }} of {{ capacity }}</span>
         <span class="remaining">{{ remaining }} left</span>

@@ -1,0 +1,32 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.spot_id,\n                 COUNT(*) AS \"rsvp_count!: i64\",\n                 CAST(SUM(CASE WHEN rs.status IN ('payment_pending', 'payment_confirmed') THEN r.contribution ELSE 0 END) AS INT) AS \"contributions!: i64\"\n               FROM rsvps r\n               JOIN rsvp_sessions rs ON rs.id = r.session_id\n               WHERE rs.link_id = ?\n                 AND rs.status IN ('payment_pending', 'payment_confirmed', 'refund_pending', 'refund_confirmed')\n               GROUP BY r.spot_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "spot_id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "rsvp_count!: i64",
+        "ordinal": 1,
+        "type_info": "Integer"
+      },
+      {
+        "name": "contributions!: i64",
+        "ordinal": 2,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7a38de487285bc9018abf952c3a4e0b6b7a1a792d941f10233ddb7e7f490c3b8"
+}

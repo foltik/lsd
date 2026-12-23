@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n                 l.id,\n                 l.token,\n                 l.slug,\n                 l.description,\n                 l.password,\n                 l.capacity,\n                 l.separate_spots,\n                 l.bypass_closed,\n                 l.spots_per_person,\n                 l.closed,\n                 SUM(CASE WHEN s.status IN ('contribution', 'payment_pending', 'payment_confirmed', 'refund_pending', 'refund_confirmed') THEN 1 ELSE 0 END) AS \"uses!: i64\",\n                 SUM(CASE WHEN s.status IN ('payment_pending', 'payment_confirmed', 'refund_pending', 'refund_confirmed') THEN 1 ELSE 0 END) AS \"rsvp_count!: i64\"\n               FROM event_links l\n               LEFT JOIN (rsvps r JOIN rsvp_sessions s ON s.id = r.session_id) ON s.link_id = l.id\n               WHERE l.event_id = ?\n               GROUP BY l.id\n               ORDER BY l.created_at",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer"
+      },
+      {
+        "name": "token",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "slug",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "description",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "password",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "capacity",
+        "ordinal": 5,
+        "type_info": "Integer"
+      },
+      {
+        "name": "separate_spots",
+        "ordinal": 6,
+        "type_info": "Bool"
+      },
+      {
+        "name": "bypass_closed",
+        "ordinal": 7,
+        "type_info": "Bool"
+      },
+      {
+        "name": "spots_per_person",
+        "ordinal": 8,
+        "type_info": "Integer"
+      },
+      {
+        "name": "closed",
+        "ordinal": 9,
+        "type_info": "Bool"
+      },
+      {
+        "name": "uses!: i64",
+        "ordinal": 10,
+        "type_info": "Null"
+      },
+      {
+        "name": "rsvp_count!: i64",
+        "ordinal": 11,
+        "type_info": "Null"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "188acf45f4aee65f1692aafe43662523708b82f342d2d866d91f23dc26e55e7b"
+}

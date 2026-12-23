@@ -15,7 +15,7 @@ pub fn add_routes(router: AppRouter) -> AppRouter {
             r.route("/e/{slug}", get(read::view_page))
                 .route("/e/{slug}/flyer", get(read::flyer_by_slug))
                 .route("/e/{slug}/event.ics", get(read::calendar_ics))
-                .route("/e/{slug}/stats", get(read::stats_page))
+                .route("/e/{slug}/stats", get(read::event_stats_page))
                 .route("/e/{slug}/rsvp", get(rsvp::rsvp_form))
                 .route("/e/{slug}/rsvp/guestlist", get(rsvp::guestlist_page).post(rsvp::guestlist_form))
                 .route("/e/{slug}/rsvp/selection", get(rsvp::selection_page).post(rsvp::selection_form))
@@ -28,6 +28,7 @@ pub fn add_routes(router: AppRouter) -> AppRouter {
                 .route("/e/{slug}/rsvp/add-guests", post(rsvp::add_guests_form))
                 .route("/e/{slug}/rsvp/edit", get(rsvp::edit_guests_page).post(rsvp::edit_guests_form))
                 .route("/e/{slug}/{link_slug}", get(rsvp::link_page).post(rsvp::link_form))
+                .route("/e/{slug}/{link_slug}/stats", get(read::link_stats_page))
         })
         .restricted_routes(User::EVENTS_READ, |r| {
             r.route("/events", get(read::list_page))
@@ -182,7 +183,7 @@ mod read {
     }
 
     /// Semi-public stats page for event organizers, gated by the event token.
-    pub async fn stats_page(
+    pub async fn event_stats_page(
         user: Option<User>, State(state): State<SharedAppState>, Path(slug): Path<String>,
         Query(query): Query<StatsQuery>,
     ) -> HtmlResult {
@@ -191,11 +192,36 @@ mod read {
             bail_not_found!();
         }
 
-        let mut spots = Spot::stats_for_event(&state.db, event.id).await?;
+        let spots = Spot::stats_for_event(&state.db, event.id).await?;
         let manual_count = ManualRsvp::count_for_event(&state.db, event.id).await?;
         let capacity = event.capacity + EventLink::separate_capacity_for_event(&state.db, event.id).await?;
+        stats_page(user, event, None, spots, manual_count, capacity)
+    }
 
-        // Display only: a spot can't offer more than the overall capacity
+    /// Semi-public stats page for a specific event link, gated by the link token.
+    pub async fn link_stats_page(
+        user: Option<User>, State(state): State<SharedAppState>,
+        Path((slug, link_slug)): Path<(String, String)>, Query(query): Query<StatsQuery>,
+    ) -> HtmlResult {
+        let event = Event::lookup_by_slug(&state.db, &slug).await?.ok_or_else(not_found)?;
+        let link = EventLink::lookup_by_slug(&state.db, event.id, &link_slug)
+            .await?
+            .ok_or_else(not_found)?;
+        if query.secret != link.token {
+            bail_not_found!();
+        }
+
+        let spots = Spot::stats_for_link(&state.db, &link).await?;
+        let capacity = link.capacity;
+        stats_page(user, event, Some(link), spots, 0, capacity)
+    }
+
+    fn stats_page(
+        user: Option<User>, event: Event, link: Option<EventLink>, mut spots: Vec<SpotStats>,
+        manual_count: i64, capacity: i64,
+    ) -> HtmlResult {
+        // Cap displayed maximum number of spots to the overall event capacity.
+        // Organizers set them higher, but huge numbers are confusing on the stats page.
         for spot in &mut spots {
             spot.qty_total = spot.qty_total.min(capacity);
         }
@@ -221,6 +247,7 @@ mod read {
         struct StatsHtml {
             user: Option<User>,
             event: Event,
+            link: Option<EventLink>,
             spots: Vec<SpotStats>,
             manual_count: i64,
             capacity: i64,
@@ -235,6 +262,7 @@ mod read {
         Ok(StatsHtml {
             user,
             event,
+            link,
             spots,
             manual_count,
             capacity,
@@ -1437,6 +1465,7 @@ mod links {
             link: EventLink {
                 id: 0,
                 event_id: event.id,
+                token: "".into(),
                 slug: "".into(),
                 description: "".into(),
                 password: None,

@@ -14,53 +14,58 @@
         "type_info": "Integer"
       },
       {
-        "name": "slug",
+        "name": "token",
         "ordinal": 2,
         "type_info": "Text"
       },
       {
-        "name": "description",
+        "name": "slug",
         "ordinal": 3,
         "type_info": "Text"
       },
       {
-        "name": "password",
+        "name": "description",
         "ordinal": 4,
         "type_info": "Text"
       },
       {
-        "name": "capacity",
+        "name": "password",
         "ordinal": 5,
+        "type_info": "Text"
+      },
+      {
+        "name": "capacity",
+        "ordinal": 6,
         "type_info": "Integer"
       },
       {
         "name": "separate_spots",
-        "ordinal": 6,
-        "type_info": "Bool"
-      },
-      {
-        "name": "bypass_closed",
         "ordinal": 7,
         "type_info": "Bool"
       },
       {
-        "name": "spots_per_person",
+        "name": "bypass_closed",
         "ordinal": 8,
+        "type_info": "Bool"
+      },
+      {
+        "name": "spots_per_person",
+        "ordinal": 9,
         "type_info": "Integer"
       },
       {
         "name": "closed",
-        "ordinal": 9,
+        "ordinal": 10,
         "type_info": "Bool"
       },
       {
         "name": "created_at",
-        "ordinal": 10,
+        "ordinal": 11,
         "type_info": "Datetime"
       },
       {
         "name": "updated_at",
-        "ordinal": 11,
+        "ordinal": 12,
         "type_info": "Datetime"
       }
     ],
@@ -68,6 +73,7 @@
       "Right": 2
     },
     "nullable": [
+      false,
       false,
       false,
       false,

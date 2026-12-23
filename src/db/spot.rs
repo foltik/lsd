@@ -145,8 +145,7 @@ impl Spot {
             .collect())
     }
 
-    /// Get per-spot signup counts and contribution totals for the organizer stats page.
-    /// Quantities include those of links with separate spots.
+    /// Compute per-spot RSVPs and contribution totals *across all links* for the event stats page.
     pub async fn stats_for_event(db: &Db, event_id: i64) -> Result<Vec<SpotStats>> {
         Ok(sqlx::query_as!(
             SpotStats,
@@ -179,6 +178,43 @@ impl Spot {
         )
         .fetch_all(db)
         .await?)
+    }
+
+    /// Compute per-spot RSVPs and contribution totals *for a specific link* for the stats page.
+    pub async fn stats_for_link(db: &Db, link: &EventLink) -> Result<Vec<SpotStats>> {
+        let counts: HashMap<i64, (i64, i64)> = sqlx::query!(
+            r#"SELECT r.spot_id,
+                 COUNT(*) AS "rsvp_count!: i64",
+                 CAST(SUM(CASE WHEN rs.status IN ('payment_pending', 'payment_confirmed') THEN r.contribution ELSE 0 END) AS INT) AS "contributions!: i64"
+               FROM rsvps r
+               JOIN rsvp_sessions rs ON rs.id = r.session_id
+               WHERE rs.link_id = ?
+                 AND rs.status IN ('payment_pending', 'payment_confirmed', 'refund_pending', 'refund_confirmed')
+               GROUP BY r.spot_id"#,
+            link.id,
+        )
+        .fetch_all(db)
+        .await?
+        .into_iter()
+        .map(|row| (row.spot_id, (row.rsvp_count, row.contributions)))
+        .collect();
+
+        let spots = Spot::list_offered(db, link.event_id, Some(link)).await?;
+        Ok(spots
+            .into_iter()
+            .map(|spot| {
+                let (rsvp_count, contributions) = counts.get(&spot.id).copied().unwrap_or_default();
+                SpotStats {
+                    id: spot.id,
+                    name: spot.name,
+                    kind: spot.kind,
+                    qty_total: spot.qty_total,
+                    required_contribution: spot.required_contribution,
+                    rsvp_count,
+                    contributions,
+                }
+            })
+            .collect())
     }
 
     /// Create a new spot.

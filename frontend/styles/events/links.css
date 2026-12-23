@@ -38,6 +38,12 @@
   }
   td.actions {
     @apply flex items-center gap-4;
+    svg {
+      @apply block;
+    }
+    form {
+      @apply flex;
+    }
   }
   button.copy {
     @apply cursor-pointer will-change-transform;

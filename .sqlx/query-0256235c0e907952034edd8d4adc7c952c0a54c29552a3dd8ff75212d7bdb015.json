@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO event_links (event_id, token, slug, description, password, capacity, separate_spots, bypass_closed, spots_per_person, closed)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "0256235c0e907952034edd8d4adc7c952c0a54c29552a3dd8ff75212d7bdb015"
+}
